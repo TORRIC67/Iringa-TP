@@ -9,11 +9,13 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.api.deps import get_db, get_optional_scope, get_required_provider, require_roles
-from app.core.security import hash_password
+from app.core.ratelimit import login_failures
+from app.core.security import hash_password, verify_password
 from app.models.agent_ward import AgentWard
+from app.models.audit_log import AuditLog
 from app.models.complaint import Complaint
 from app.models.customer import Customer, PaymentStatus
 from app.models.fleet import Driver, Truck
@@ -29,8 +31,11 @@ from app.schemas import (
     BinUpdate, CustomerCreate, CustomerOut, CustomerUpdate, DriverCreate, DriverOut,
     PaymentHistoryOut, ProviderCreate, ProviderOut, ProviderUpdate,
 )
+from app.schemas import AdminUpdate, PhoneChangeConfirm, PhoneChangeRequest, ProfileUpdate
+from app.services import audit
 from app.services.billing import today_tz
 from app.services.customers import create_customer
+from app.services.otp import OtpError, confirm_phone_change, send_phone_change_otp
 from app.services.reports_pdf import build_collections_report_pdf, build_customer_statement_pdf
 
 router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(require_roles(*Role.ADMINS))])
@@ -117,7 +122,7 @@ def register_bin(data: BinCreate, user: User = Depends(require_roles(*Role.ADMIN
 
 # ---------- admins (super admin only: adding/removing admin accounts) ----------
 @router.post("/admins", response_model=AdminOut, status_code=201, dependencies=[super_admin_only])
-def register_admin(data: AdminCreate, db: Session = Depends(get_db)):
+def register_admin(data: AdminCreate, me: User = Depends(require_roles(Role.SUPER_ADMIN)), db: Session = Depends(get_db)):
     """Creates a new (regular) admin login FOR ONE ZONE. Only a super admin can do this - a
     regular admin can do everything else here except add or remove other admins."""
     if db.get(ServiceProvider, data.provider_id) is None:
@@ -128,6 +133,8 @@ def register_admin(data: AdminCreate, db: Session = Depends(get_db)):
     )
     db.add(user)
     try:
+        db.flush()  # gets user.id for the log line; also triggers the "phone already used" check
+        audit.record(db, me, user, "admin_created", f"{user.full_name} ({user.phone})")
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -162,20 +169,136 @@ def remove_admin(admin_id: int, me: User = Depends(require_roles(Role.SUPER_ADMI
     if target.role == Role.SUPER_ADMIN:
         raise HTTPException(400, "A super admin account cannot be removed here")
     target.is_active = False
+    audit.record(db, me, target, "admin_removed", target.full_name)
     db.commit()
     db.refresh(target)
     return _admin_out(db, target)
 
 
 @router.post("/admins/{admin_id}/reactivate", response_model=AdminOut, dependencies=[super_admin_only])
-def reactivate_admin(admin_id: int, db: Session = Depends(get_db)):
+def reactivate_admin(admin_id: int, me: User = Depends(require_roles(Role.SUPER_ADMIN)), db: Session = Depends(get_db)):
     target = db.get(User, admin_id)
     if target is None or target.role not in (Role.ADMIN, Role.SUPER_ADMIN):
         raise HTTPException(404, "Admin not found")
     target.is_active = True
+    audit.record(db, me, target, "admin_restored", target.full_name)
     db.commit()
     db.refresh(target)
     return _admin_out(db, target)
+
+
+# ---------- my own account, and account changes ----------
+@router.patch("/me", response_model=AdminOut)
+def update_my_profile(data: ProfileUpdate, me: User = Depends(require_roles(*Role.ADMINS)), db: Session = Depends(get_db)):
+    """Any admin (regular or super) renames THEMSELF. Nobody needs to approve it - a name cannot be used to sign in
+    or reset a password - but it is written to the audit log. The phone number is deliberately NOT editable here:
+    it is the login name and receives the password-reset code, so changing it is a super admin's job (below)."""
+    if data.full_name != me.full_name:
+        audit.record(db, me, me, "name_changed", f"{me.full_name} -> {data.full_name}")
+        me.full_name = data.full_name
+        db.commit()
+        db.refresh(me)
+    return _admin_out(db, me)
+
+
+@router.patch("/admins/{admin_id}", response_model=AdminOut, dependencies=[super_admin_only])
+def update_admin(admin_id: int, data: AdminUpdate, me: User = Depends(require_roles(Role.SUPER_ADMIN)), db: Session = Depends(get_db)):
+    """A super admin changes another admin's name and/or phone number (a regular admin cannot do either
+    for anyone else). A super admin's OWN number, and another super admin's, cannot be changed here."""
+    target = db.get(User, admin_id)
+    if target is None or target.role not in (Role.ADMIN, Role.SUPER_ADMIN):
+        raise HTTPException(404, "Admin not found")
+    if data.full_name is None and data.phone is None:
+        raise HTTPException(400, "Nothing to change")
+
+    changed = False
+    if data.full_name and data.full_name != target.full_name:
+        audit.record(db, me, target, "name_changed", f"{target.full_name} -> {data.full_name}")
+        target.full_name = data.full_name
+        changed = True
+
+    if data.phone and data.phone != target.phone:
+        if target.id == me.id:
+            db.rollback()
+            raise HTTPException(400, "Your own phone number is changed from 'My account', with an SMS code sent to the new number")
+        if target.role == Role.SUPER_ADMIN:
+            db.rollback()
+            raise HTTPException(400, "A super admin's phone number can only be changed by that super admin, with an SMS code")
+        if db.scalar(select(User.id).where(User.phone == data.phone, User.id != target.id)) is not None:
+            db.rollback()
+            raise HTTPException(409, "Phone number is already registered")
+        audit.record(db, me, target, "phone_changed", f"{target.phone} -> {data.phone}")
+        target.phone = data.phone
+        changed = True
+
+    if changed:
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            raise HTTPException(409, "Phone number is already registered")
+        db.refresh(target)
+    return _admin_out(db, target)
+
+
+@router.post("/me/phone/request", dependencies=[super_admin_only])
+def request_my_phone_change(data: PhoneChangeRequest, me: User = Depends(require_roles(Role.SUPER_ADMIN)), db: Session = Depends(get_db)):
+    """Step 1 of a super admin moving their own login to a new number: the current password, then a code texted to the
+    NEW number. (Wrong password answers 400, not 401, because the website treats 401 as 'session expired'.)"""
+    key = f"phone-change:{me.id}"
+    if login_failures.blocked(key):
+        raise HTTPException(429, "Majaribio mengi. Jaribu tena baada ya dakika 15. / Too many attempts. Try again in 15 minutes.")
+    if not verify_password(data.password, me.password_hash):
+        login_failures.record(key)
+        raise HTTPException(400, "Wrong password")
+    login_failures.clear(key)
+    if data.phone == me.phone:
+        raise HTTPException(400, "That is already your number")
+    if db.scalar(select(User.id).where(User.phone == data.phone)) is not None:
+        raise HTTPException(409, "Phone number is already registered")
+    try:
+        send_phone_change_otp(db, me, data.phone)
+    except OtpError as exc:
+        raise HTTPException(exc.status, str(exc))
+    return {"ok": True}
+
+
+@router.post("/me/phone/confirm", response_model=AdminOut, dependencies=[super_admin_only])
+def confirm_my_phone_change(data: PhoneChangeConfirm, me: User = Depends(require_roles(Role.SUPER_ADMIN)), db: Session = Depends(get_db)):
+    """Step 2: the code that arrived on the new number. The login switches to it only now."""
+    try:
+        new_phone = confirm_phone_change(db, me, data.otp_code)
+    except OtpError as exc:
+        raise HTTPException(exc.status, str(exc))
+    if db.scalar(select(User.id).where(User.phone == new_phone, User.id != me.id)) is not None:
+        db.rollback()
+        raise HTTPException(409, "Phone number is already registered")
+    audit.record(db, me, me, "phone_changed", f"{me.phone} -> {new_phone}")
+    me.phone = new_phone
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Phone number is already registered")
+    db.refresh(me)
+    return _admin_out(db, me)
+
+
+@router.get("/audit-log", dependencies=[super_admin_only])
+def audit_log(db: Session = Depends(get_db)):
+    """The 100 most recent account changes, newest first (super admin only)."""
+    actor, target = aliased(User), aliased(User)
+    rows = db.execute(
+        select(AuditLog, actor.full_name, target.full_name)
+        .outerjoin(actor, actor.id == AuditLog.actor_user_id)
+        .outerjoin(target, target.id == AuditLog.target_user_id)
+        .order_by(AuditLog.id.desc())
+        .limit(100)
+    ).all()
+    return [
+        {"id": r.id, "created_at": r.created_at, "action": r.action, "detail": r.detail, "actor_name": a, "target_name": t}
+        for r, a, t in rows
+    ]
 
 
 # ---------- service providers (zones) - super admin only ----------

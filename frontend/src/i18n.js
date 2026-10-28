@@ -412,7 +412,7 @@ const dict = {
   pay_from_wallet_btn: { sw: "Lipa kutoka wallet", en: "Pay from wallet", fr: "Payer depuis le portefeuille" },
   paid_from_wallet_success: { sw: "Imelipwa kwa mafanikio kutoka wallet.", en: "Paid successfully from your wallet.", fr: "Payé avec succès depuis votre portefeuille." },
   wallet_topup_label: { sw: "Kuongeza kwenye wallet", en: "Wallet top-up", fr: "Recharge du portefeuille" },
-  sidebar_tagline: { sw: "   ", en: "Clean ", fr: "   " },
+  sidebar_tagline: { sw: "Miji Safi, Maisha Bora", en: "Clean Cities, Healthy Lives", fr: "Villes propres, vies saines" },
 
 
   // ---- field agents ----
@@ -636,6 +636,44 @@ const dict = {
   cx_section_you: { sw: "Taarifa zako", en: "Your details", fr: "Vos informations" },
   cx_section_place: { sw: "Eneo lako", en: "Your location", fr: "Votre emplacement" },
   cx_otp_register_sub: { sw: "Tumekutumia msimbo kwa SMS. Uweke hapa ili kukamilisha usajili.", en: "We texted you a code. Enter it here to finish registering.", fr: "Nous vous avons envoyé un code par SMS. Saisissez-le pour terminer l'inscription." },
+
+  // ---- admin accounts: my account, edit admin, audit log ----
+  tab_profile: { sw: "Akaunti yangu", en: "My account", fr: "Mon compte" },
+  profile_name_title: { sw: "Jina langu", en: "My name", fr: "Mon nom" },
+  profile_name_label: { sw: "Jina kamili", en: "Full name", fr: "Nom complet" },
+  profile_name_hint: { sw: "Unaweza kubadili jina lako mwenyewe. Mabadiliko yanarekodiwa kwenye kumbukumbu ya mfumo.", en: "You can change your own name. The change is written to the system's audit log.", fr: "Vous pouvez changer votre nom. Le changement est enregistré dans le journal du système." },
+  profile_save: { sw: "Hifadhi jina", en: "Save name", fr: "Enregistrer le nom" },
+  profile_saved: { sw: "Jina limebadilishwa.", en: "Your name was updated.", fr: "Votre nom a été mis à jour." },
+  profile_password_title: { sw: "Password", en: "Password", fr: "Mot de passe" },
+  profile_password_hint: { sw: "Badilisha password yako wakati wowote.", en: "Change your password at any time.", fr: "Changez votre mot de passe à tout moment." },
+  profile_phone_title: { sw: "Namba ya simu", en: "Phone number", fr: "Numéro de téléphone" },
+  profile_phone_admin_hint: { sw: "Namba ya simu ndiyo unayotumia kuingia, kwa hiyo huwezi kuibadilisha mwenyewe. Mwombe super admin akubadilishie.", en: "Your phone number is your login, so you cannot change it yourself. Ask a super admin to change it for you.", fr: "Votre numéro est votre identifiant, vous ne pouvez donc pas le changer vous-même. Demandez à un super admin." },
+  profile_phone_super_hint: { sw: "Namba yako sasa ni {phone}. Ili kuibadilisha, weka namba mpya na password yako; tutatuma msimbo wa SMS kwenye namba MPYA.", en: "Your number is {phone}. To change it, enter the new number and your password; we will text a code to the NEW number.", fr: "Votre numéro est {phone}. Pour le changer, saisissez le nouveau numéro et votre mot de passe ; un code sera envoyé au NOUVEAU numéro." },
+  profile_phone_new: { sw: "Namba mpya ya simu", en: "New phone number", fr: "Nouveau numéro" },
+  profile_phone_password: { sw: "Password yako ya sasa", en: "Your current password", fr: "Votre mot de passe actuel" },
+  profile_phone_send: { sw: "Tuma msimbo kwenye namba mpya", en: "Send code to the new number", fr: "Envoyer le code au nouveau numéro" },
+  profile_phone_confirm_ask: { sw: "Utahamisha namba yako ya kuingia kutoka {from} kuwa {to}. Endelea?", en: "You are about to move your login from {from} to {to}. Continue?", fr: "Vous allez changer votre identifiant de {from} à {to}. Continuer ?" },
+  profile_phone_code_sent: { sw: "Msimbo umetumwa kwenda {phone}. Weka hapa kukamilisha.", en: "A code was sent to {phone}. Enter it here to finish.", fr: "Un code a été envoyé au {phone}. Saisissez-le ici pour terminer." },
+  profile_phone_confirm: { sw: "Thibitisha namba mpya", en: "Confirm new number", fr: "Confirmer le nouveau numéro" },
+  profile_phone_done: { sw: "Namba yako imebadilishwa. Tumia namba mpya kuingia.", en: "Your number was changed. Use the new number to log in.", fr: "Votre numéro a été changé. Utilisez-le pour vous connecter." },
+  admin_edit_btn: { sw: "Hariri", en: "Edit", fr: "Modifier" },
+  admin_edit_title: { sw: "Hariri admin: {name}", en: "Edit admin: {name}", fr: "Modifier l'admin : {name}" },
+  admin_edit_save: { sw: "Hifadhi mabadiliko", en: "Save changes", fr: "Enregistrer" },
+  admin_edit_phone_locked: { sw: "Namba ya super admin inabadilishwa na super admin mwenyewe, kupitia 'Akaunti yangu' (kwa msimbo wa SMS).", en: "A super admin's number is changed by that super admin, from 'My account' (with an SMS code).", fr: "Le numéro d'un super admin est changé par lui-même, depuis « Mon compte » (avec un code SMS)." },
+  confirm_change_phone: { sw: "Kubadili namba ya {name} kutoka {from} kuwa {to}? Ukikosea tarakimu, hataweza kuingia.", en: "Change {name}'s number from {from} to {to}? If a digit is wrong they will not be able to log in.", fr: "Changer le numéro de {name} de {from} à {to} ? En cas d'erreur, il ne pourra plus se connecter." },
+  admin_updated_notice: { sw: "{name} amebadilishwa.", en: "{name} was updated.", fr: "{name} a été mis à jour." },
+  audit_title: { sw: "Mabadiliko ya hivi karibuni", en: "Recent changes", fr: "Modifications récentes" },
+  audit_empty: { sw: "Hakuna mabadiliko bado.", en: "No changes yet.", fr: "Aucune modification." },
+  th_when: { sw: "Lini", en: "When", fr: "Quand" },
+  th_by: { sw: "Na nani", en: "By", fr: "Par" },
+  th_for: { sw: "Kwa", en: "For", fr: "Pour" },
+  th_action: { sw: "Kitendo", en: "Action", fr: "Action" },
+  th_detail: { sw: "Maelezo", en: "Detail", fr: "Détail" },
+  audit_name_changed: { sw: "Jina limebadilishwa", en: "Name changed", fr: "Nom modifié" },
+  audit_phone_changed: { sw: "Namba imebadilishwa", en: "Phone changed", fr: "Numéro modifié" },
+  audit_admin_created: { sw: "Admin ameongezwa", en: "Admin added", fr: "Admin ajouté" },
+  audit_admin_removed: { sw: "Admin ameondolewa", en: "Admin removed", fr: "Admin retiré" },
+  audit_admin_restored: { sw: "Admin amerudishwa", en: "Admin restored", fr: "Admin rétabli" },
 };
 
 let currentLang = (typeof localStorage !== "undefined" && localStorage.getItem(STORAGE_KEY)) || "sw";

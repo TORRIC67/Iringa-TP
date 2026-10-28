@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.ratelimit import otp_global
 from app.models.password_reset_otp import PasswordResetOtp
+from app.models.phone_change_otp import PhoneChangeOtp
 from app.models.phone_otp import PhoneOtp
 from app.models.user import User
 from app.sms.service import get_sms_provider
@@ -107,10 +108,13 @@ def issue_code(db: Session, user: User, *, public: bool = False, model=PhoneOtp,
     return code
 
 
-def _send_code(db: Session, user: User, text, *, public: bool, model, purpose: str) -> None:
-    """Creates a code and texts it. `text` is a function that turns the code into the SMS message.
-    The send is counted against the limits even when the SMS provider fails, on purpose."""
+def _send_code(db: Session, user: User, text, *, public: bool, model, purpose: str, to_phone: Optional[str] = None, on_row=None) -> None:
+    """Creates a code and texts it (to the user's phone, or to `to_phone` if given). `text` turns the code into the
+    SMS message; `on_row` may store extra things on the code's row (e.g. the new number). The send is counted
+    against the limits even when the SMS provider fails, on purpose."""
     code = issue_code(db, user, public=public, model=model, purpose=purpose)
+    if on_row is not None:
+        on_row(_row_for(db, user.id, model))
     db.commit()  # keep the counters even if the SMS below fails
 
     try:
@@ -119,7 +123,7 @@ def _send_code(db: Session, user: User, text, *, public: bool, model, purpose: s
         log.error("OTP not sent, SMS is not configured: %s", exc)
         raise OtpError("SMS haijawekwa kwenye mfumo. / SMS is not configured on the server.", 503)
 
-    result = provider.send(user.phone, text(code))
+    result = provider.send(to_phone or user.phone, text(code))
     if not result.ok:
         log.warning("%s OTP SMS to user %s failed: %s", purpose, user.id, result.error)
         raise OtpError("SMS haikutumwa. Bonyeza 'Tuma tena'. / The SMS could not be sent. Press 'Resend'.", 502)
@@ -182,3 +186,26 @@ def verify_code(db: Session, user: User, code: str) -> None:
 def check_reset_code(db: Session, user: User, code: str) -> None:
     """Accepts the 'forgot password' code (the caller sets the new password and commits). Raises OtpError otherwise."""
     consume_code(db, user, code, model=PasswordResetOtp, purpose="reset")
+
+
+def send_phone_change_otp(db: Session, user: User, new_phone: str) -> None:
+    """Texts a code to the NEW number a super admin wants to switch to (not to the old one): only someone holding
+    that phone can finish the change. Raises OtpError if it cannot."""
+    def remember(row):
+        row.new_phone = new_phone
+
+    _send_code(
+        db, user,
+        lambda c: f"{settings.APP_NAME}: Msimbo wa kuthibitisha namba mpya ni {c}. Ni halali kwa dakika {settings.OTP_TTL_MINUTES} tu.",
+        public=False, model=PhoneChangeOtp, purpose="phonechange", to_phone=new_phone, on_row=remember,
+    )
+
+
+def confirm_phone_change(db: Session, user: User, code: str) -> str:
+    """Accepts the code and returns the new number it was sent to. The caller sets it on the user and commits."""
+    consume_code(db, user, code, model=PhoneChangeOtp, purpose="phonechange")
+    row = _row_for(db, user.id, PhoneChangeOtp)
+    new_phone, row.new_phone = row.new_phone, None
+    if not new_phone:
+        raise OtpError(WRONG_CODE)
+    return new_phone

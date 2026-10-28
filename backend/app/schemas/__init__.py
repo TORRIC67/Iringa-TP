@@ -253,3 +253,44 @@ class ReceiptApprove(BaseModel):
 
 class ReceiptReject(BaseModel):
     reason: str = Field(min_length=3, max_length=300)
+
+
+class ProfileUpdate(BaseModel):
+    """An admin renaming themself. (Their phone and role are NOT changeable here.)"""
+    full_name: str = Field(min_length=2, max_length=120)
+
+    @field_validator("full_name")
+    @classmethod
+    def _strip(cls, v: str) -> str:
+        v = " ".join(v.split())
+        if len(v) < 2:
+            raise ValueError("Name is too short")
+        return v
+
+
+class AdminUpdate(BaseModel):
+    """A super admin editing another admin: send only what changed."""
+    full_name: Optional[str] = Field(default=None, min_length=2, max_length=120)
+    phone: Optional[str] = None
+
+    @field_validator("full_name")
+    @classmethod
+    def _strip_name(cls, v: Optional[str]) -> Optional[str]:
+        v = " ".join(v.split()) if v else v
+        if v is not None and len(v) < 2:
+            raise ValueError("Name is too short")
+        return v
+
+    @field_validator("phone")
+    @classmethod
+    def _clean_phone(cls, v: Optional[str]) -> Optional[str]:
+        return validate_tz_mobile(v) if v else None
+
+
+class PhoneChangeRequest(_WithPhone):
+    """A super admin asking to move THEIR OWN login to a new number. `phone` is the new number."""
+    password: str = Field(min_length=1, max_length=72)
+
+
+class PhoneChangeConfirm(BaseModel):
+    otp_code: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")

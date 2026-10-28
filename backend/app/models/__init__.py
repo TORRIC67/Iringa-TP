@@ -13,3 +13,5 @@ from app.models.webhook_log import WebhookLog  # noqa: F401
 from app.models.phone_otp import PhoneOtp  # noqa: F401
 from app.models.bank_receipt import BankReceipt  # noqa: F401
 from app.models.password_reset_otp import PasswordResetOtp  # noqa: F401
+from app.models.audit_log import AuditLog  # noqa: F401
+from app.models.phone_change_otp import PhoneChangeOtp  # noqa: F401
