@@ -8,6 +8,7 @@ import { useI18n } from "../useI18n";
 import { I, Sprite } from "./Icon.jsx";
 import Modal from "./Modal.jsx";
 import { formatPhone } from "./format.js";
+import { usePwaInstall } from "./pwa.js";
 import { useBodyBackground, useTheme } from "./theme.js";
 import "./cx.css";
 
@@ -54,6 +55,7 @@ export default function Shell({ children }) {
   const [active, setActive] = useState("dash");
   const [settings, setSettings] = useState(false);
   const customer = user?.customer;
+  const pwa = usePwaInstall();
 
   useBodyBackground(theme);
 
@@ -106,6 +108,11 @@ export default function Shell({ children }) {
             <div className="cx-crumb"><small>{t("cx_overview")}</small><b>{t("nav_dashboard")}</b></div>
             <div className="cx-top-actions">
               <LangPills />
+              {pwa.canPrompt && !pwa.standalone && (
+                <button type="button" className="cx-iconbtn cx-install" onClick={pwa.install} aria-label={t("cx_install_btn")} title={t("cx_install_btn")}>
+                  <I n="download" size={19} />
+                </button>
+              )}
               <button type="button" className="cx-iconbtn" onClick={toggle} aria-label={theme === "dark" ? t("cx_theme_light") : t("cx_theme_dark")} title={theme === "dark" ? t("cx_theme_light") : t("cx_theme_dark")}>
                 <I n={theme === "dark" ? "sun" : "moon"} size={19} />
               </button>
@@ -146,6 +153,16 @@ export default function Shell({ children }) {
               <button type="button" className={theme === "light" ? "on" : ""} onClick={() => setTheme("light")}><I n="sun" size={17} />{t("cx_theme_light")}</button>
             </div>
           </div>
+          {!pwa.standalone && (
+            <div className="cx-set-block">
+              <small>{t("cx_install_title")}</small>
+              {pwa.canPrompt ? (
+                <button type="button" className="cx-btn ghost block" onClick={pwa.install}><I n="download" size={18} />{t("cx_install_btn")}</button>
+              ) : (
+                <p className="cx-install-hint">{pwa.ios ? t("cx_install_ios") : t("cx_install_generic")}</p>
+              )}
+            </div>
+          )}
           <div className="cx-set-block cx-menu">
             <Link to="/change-password"><I n="key" size={18} />{t("change_password_link")}</Link>
             <button type="button" className="danger" onClick={logout}><I n="logout" size={18} />{t("logout")}</button>

@@ -674,6 +674,12 @@ const dict = {
   audit_admin_created: { sw: "Admin ameongezwa", en: "Admin added", fr: "Admin ajouté" },
   audit_admin_removed: { sw: "Admin ameondolewa", en: "Admin removed", fr: "Admin retiré" },
   audit_admin_restored: { sw: "Admin amerudishwa", en: "Admin restored", fr: "Admin rétabli" },
+
+  // ---- install the app (PWA) ----
+  cx_install_title: { sw: "Sakinisha app", en: "Install the app", fr: "Installer l'application" },
+  cx_install_btn: { sw: "Sakinisha kwenye simu", en: "Install on this device", fr: "Installer sur cet appareil" },
+  cx_install_ios: { sw: "Kwenye iPhone: bonyeza kitufe cha Share (mraba wenye mshale), kisha chagua 'Add to Home Screen'.", en: "On iPhone: tap the Share button (square with an arrow), then choose 'Add to Home Screen'.", fr: "Sur iPhone : touchez Partager (carré avec une flèche), puis 'Sur l'écran d'accueil'." },
+  cx_install_generic: { sw: "Kwenye menu ya browser (nukta tatu) chagua 'Install app' au 'Add to Home screen'.", en: "In your browser menu (three dots) choose 'Install app' or 'Add to Home screen'.", fr: "Dans le menu du navigateur (trois points), choisissez 'Installer l'application' ou 'Ajouter à l'écran d'accueil'." },
 };
 
 let currentLang = (typeof localStorage !== "undefined" && localStorage.getItem(STORAGE_KEY)) || "sw";

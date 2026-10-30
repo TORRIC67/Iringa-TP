@@ -18,8 +18,21 @@ export function useTheme() {
 // The page behind the full-screen themed area must match it, or overscroll flashes the old colour.
 export function useBodyBackground(theme) {
   useEffect(() => {
+    const color = theme === "dark" ? "#020617" : "#EEF3F9";
     const prev = document.body.style.background;
-    document.body.style.background = theme === "dark" ? "#020617" : "#EEF3F9";
-    return () => { document.body.style.background = prev; };
+    document.body.style.background = color;
+    // the browser / installed-app status bar colour
+    let meta = document.querySelector("meta[name='theme-color']");
+    if (!meta) {
+      meta = document.createElement("meta");
+      meta.name = "theme-color";
+      document.head.appendChild(meta);
+    }
+    const prevMeta = meta.getAttribute("content");
+    meta.setAttribute("content", color);
+    return () => {
+      document.body.style.background = prev;
+      if (prevMeta) meta.setAttribute("content", prevMeta);
+    };
   }, [theme]);
 }

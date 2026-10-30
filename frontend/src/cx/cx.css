@@ -481,3 +481,8 @@ a.cx-btn{text-decoration:none}
   .cx-auth-card{padding:36px 34px}
   .cx-auth-card h1{font-size:30px}
 }
+
+
+/* ---------- install app ---------- */
+.cx-install{color:var(--gtext);border-color:var(--gline);background:var(--gsoft)}
+.cx-install-hint{font-size:13px;line-height:1.6;color:var(--muted);padding:12px 14px;border-radius:14px;background:var(--fill);border:1px solid var(--line)}
