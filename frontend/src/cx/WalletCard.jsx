@@ -11,7 +11,7 @@ import { money } from "./format.js";
 const QUICK = [1000, 2000, 5000, 10000];
 const MIN = 1000; // same minimum the old top-up box used
 
-export default function WalletCard({ customer, balance, onDone }) {
+export default function WalletCard({ customer, balance, canTopUp = true, onDone }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState("");
@@ -61,11 +61,12 @@ export default function WalletCard({ customer, balance, onDone }) {
     <section id="cx-wallet" className="cx-wallet">
       <div className="top"><span className="cx-wlabel">{t("cx_balance")}</span><span className="cx-wtag"><i />{t("cx_wallet_active")}</span></div>
       <div className="cx-bal"><small>TZS</small><b>{money(bal)}</b><span>.00</span></div>
-      <p className="cx-wsub">{t("cx_wallet_hint")}</p>
-      <button type="button" className="cx-addfunds" onClick={() => setOpen(true)}><i><I n="plus" size={17} style={{ strokeWidth: 2.6 }} /></i>{t("cx_add_funds")}</button>
+      <p className="cx-wsub">{t(canTopUp ? "cx_wallet_hint" : "cx_wallet_hint_bank")}</p>
+      {/* "Add funds" is a phone (Mobile Money) payment: hidden while PUSH_ENABLED is off on the server */}
+      {canTopUp && <button type="button" className="cx-addfunds" onClick={() => setOpen(true)}><i><I n="plus" size={17} style={{ strokeWidth: 2.6 }} /></i>{t("cx_add_funds")}</button>}
       <Wallet3D className="cx-wallet3d" />
 
-      {open && (
+      {canTopUp && open && (
         <Modal title={t("cx_topup_title")} onClose={close}>
           {state === "done" ? (
             <div className="cx-paid" style={{ marginTop: 0 }}>

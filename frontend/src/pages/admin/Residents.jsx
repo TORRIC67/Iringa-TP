@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import MakePaymentButton from "../../components/MakePaymentButton.jsx";
 import { del, downloadFile, get, patch, post } from "../../api/client";
+import { getPaymentMethods } from "../../api/payments";
 import { useI18n } from "../../useI18n";
 
 function billingSummary(r, t) {
@@ -87,6 +88,8 @@ export default function Residents() {
   const [editingId, setEditingId] = useState(null);
   const [note, setNote] = useState(null); // {ok, text}
   const [busy, setBusy] = useState(false);
+  const [pushOn, setPushOn] = useState(false); // false while PUSH_ENABLED is off on the server: no "Make payment" button
+  useEffect(() => { getPaymentMethods().then((m) => setPushOn(!!m.push)).catch(() => setPushOn(false)); }, []);
 
   const load = useCallback(async () => {
     try {
@@ -211,8 +214,8 @@ export default function Residents() {
                           {r.phone_verified !== false && r.payment_status !== "paid" && (
                             <button className="btn ghost" disabled={busy} onClick={() => sendBilling([r.id])}>{t("send_billing_one")}</button>
                           )}
-                          {/* Sends the USSD payment prompt to the customer's phone (only once their phone is verified) */}
-                          {r.phone_verified !== false && <MakePaymentButton customerId={r.id} alreadyPaid={r.payment_status === "paid"} onPaid={load} />}
+                          {/* Sends the USSD payment prompt to the customer's phone (only once their phone is verified, and only while phone payments are switched on: PUSH_ENABLED) */}
+                          {pushOn && r.phone_verified !== false && <MakePaymentButton customerId={r.id} alreadyPaid={r.payment_status === "paid"} onPaid={load} />}
                           <button className="btn ghost" onClick={() => downloadFile(`/admin/customers/${r.id}/payments/pdf`, `statement-${r.id}.pdf`)}>{t("download_statement_btn")}</button>
                           <button className="btn ghost" disabled={busy} onClick={() => setEditingId(r.id)}>{t("edit_btn")}</button>
                           <button className="btn ghost" style={{ color: "var(--red)", borderColor: "var(--red)" }}

@@ -11,7 +11,7 @@ import FeedbackCard, { HelpCard } from "../cx/Feedback.jsx";
 import { I } from "../cx/Icon.jsx";
 import { useAuth } from "../auth.jsx";
 import { get } from "../api/client";
-import { getWallet } from "../api/payments";
+import { getPaymentMethods, getWallet } from "../api/payments";
 import { useI18n } from "../useI18n";
 
 export default function Resident() {
@@ -20,6 +20,7 @@ export default function Resident() {
   const customer = user.customer;
   const [payments, setPayments] = useState([]);
   const [wallet, setWallet] = useState(null);
+  const [methods, setMethods] = useState(null); // {push, qr, bank}: which ways to pay the server allows (null = still loading)
   const [toast, setToast] = useState(null); // {ok, text}
 
   const reloadPayments = useCallback(() => get("/payments/mine").then(setPayments).catch(() => {}), []);
@@ -28,6 +29,10 @@ export default function Resident() {
   useEffect(() => {
     if (customer) { reloadPayments(); reloadWallet(); }
   }, [customer, reloadPayments, reloadWallet]);
+
+  useEffect(() => {
+    if (customer) getPaymentMethods().then(setMethods).catch(() => setMethods({ push: false, qr: false, bank: null }));
+  }, [customer]);
 
   useEffect(() => {
     if (!toast) return undefined;
@@ -45,9 +50,9 @@ export default function Resident() {
     <Shell>
       <Hero user={user} customer={customer} />
       <div className="cx-grid">
-        <PayCard customer={customer} fee={user.monthly_fee_tzs} walletBalance={wallet} onPaid={onPaid} onToast={setToast} />
+        <PayCard customer={customer} fee={user.monthly_fee_tzs} walletBalance={wallet} methods={methods} onPaid={onPaid} onToast={setToast} />
         <div className="cx-sidecol">
-          <WalletCard customer={customer} balance={wallet} onDone={() => { reloadWallet(); reloadPayments(); }} />
+          <WalletCard customer={customer} balance={wallet} canTopUp={!!methods?.push} onDone={() => { reloadWallet(); reloadPayments(); }} />
           <FeedbackCard />
           <HelpCard onToast={setToast} />
         </div>

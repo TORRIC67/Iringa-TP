@@ -124,6 +124,16 @@ def _ensure_verified(customer: Customer) -> None:
         )
 
 
+def _ensure_push_enabled() -> None:
+    """Phone payments (push / QR / wallet top-up) are switched off with PUSH_ENABLED=false. The check is
+    on the server, so nobody can use them by calling the endpoints by hand."""
+    if not settings.PUSH_ENABLED:
+        raise HTTPException(
+            503, "Malipo ya simu hayapatikani kwa sasa. Lipa kwa benki kisha pakia risiti. / "
+                 "Phone payments are not available right now. Pay by bank, then upload the receipt."
+        )
+
+
 def _ensure_no_pending_receipt(db: Session, customer_id: int, period: str) -> None:
     """While a bank receipt for this month waits for review, other payments for it are blocked, so
     the customer cannot end up paying twice. 423 (not 409): the payment button treats 409 as 'already paid'."""
@@ -141,6 +151,7 @@ def collect(
     user=Depends(get_current_user),
     provider: PaymentProvider = Depends(get_provider),
 ):
+    _ensure_push_enabled()
     customer = db.get(Customer, body.customer_id)
     if customer is None:
         raise HTTPException(404, "Customer not found")
@@ -182,6 +193,7 @@ def wallet_topup(
     provider: PaymentProvider = Depends(get_provider),
 ):
     """Sends a USSD push for the customer to add money to their Taka Pay wallet."""
+    _ensure_push_enabled()
     customer = db.get(Customer, body.customer_id)
     if customer is None:
         raise HTTPException(404, "Customer not found")
@@ -296,7 +308,7 @@ class QrPaymentOut(PaymentOut):
 
 @router.get("/methods")
 def payment_methods(user=Depends(get_current_user), provider: PaymentProvider = Depends(get_provider)):
-    """Which ways of paying the screen should offer. Mobile-money push is always there. The QR
+    """Which ways of paying the screen should offer. Mobile-money push (and wallet top-up) is there only while PUSH_ENABLED is true. The QR
     option appears only when the active payment provider can really issue QR codes. The bank
     option appears only when a company account number is configured (BANK_ACCOUNT_NUMBER)."""
     number = settings.BANK_ACCOUNT_NUMBER.strip()
@@ -307,7 +319,8 @@ def payment_methods(user=Depends(get_current_user), provider: PaymentProvider = 
             "bank_name": settings.BANK_NAME.strip() or None,
             "account_name": settings.BANK_ACCOUNT_NAME.strip() or None,
         }
-    return {"push": True, "qr": bool(provider.supports_qr), "bank": bank}
+    push = bool(settings.PUSH_ENABLED)
+    return {"push": push, "qr": push and bool(provider.supports_qr), "bank": bank}
 
 
 @router.post("/qr", response_model=QrPaymentOut)
@@ -318,6 +331,7 @@ def qr_payment(
     provider: PaymentProvider = Depends(get_provider),
 ):
     """Creates (or re-shows) a QR code for this month's bill. The amount is fixed server-side."""
+    _ensure_push_enabled()
     customer = db.get(Customer, body.customer_id)
     if customer is None:
         raise HTTPException(404, "Customer not found")

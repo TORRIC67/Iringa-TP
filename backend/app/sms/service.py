@@ -29,15 +29,35 @@ def get_sms_provider() -> SmsProvider:
     return MockSmsProvider()
 
 
+DEFAULT_BILLING_TEMPLATE = (
+    "{app}: Habari {name}, ada ya {period} ni TZS {amount}. "
+    "Lipa {bank} {account} ({account_name}), kisha pakia risiti ya muamala kwenye {url}"
+)
+
+
 def billing_message(full_name: str, period: str, fee_tzs: int, is_institution: bool = False) -> str:
-    """The text customers receive. Edit the wording here. Keep it short: every 160 characters = 1 SMS charged.
+    """The text customers receive. The wording is the template BILLING_SMS_TEMPLATE (set it in Render to change
+    the words without touching code); empty = DEFAULT_BILLING_TEMPLATE above. Keep it short: every 160
+    characters = 1 SMS charged.
     fee_tzs is THIS customer's own amount (their custom fee if they have one, otherwise the zone's standard fee).
-    A person is greeted by first name; a company/institution by its whole name ("Habari Chuo" would be wrong)."""
-    greeting_name = full_name.strip() if is_institution else full_name.split()[0]
-    return (
-        f"{settings.APP_NAME}: Habari {greeting_name}, ada ya taka ya {period} ni TZS {fee_tzs:,}. "
-        f"Lipia kwa kuingia {settings.APP_URL}, bonyeza Make payment na uweke PIN ya simu. Asante."
-    )
+    A person is greeted by first name; a company/institution by its whole name (\"Habari Chuo\" would be wrong)."""
+    name = full_name.strip() if is_institution else full_name.split()[0]
+    values = {
+        "app": settings.APP_NAME,
+        "name": name,
+        "amount": f"{fee_tzs:,}",
+        "period": period,
+        "bank": settings.BANK_NAME.strip(),
+        "account": settings.BANK_ACCOUNT_NUMBER.strip(),
+        "account_name": settings.BANK_ACCOUNT_NAME.strip(),
+        "url": settings.APP_URL.strip().rstrip("/"),
+    }
+    template = settings.BILLING_SMS_TEMPLATE.strip() or DEFAULT_BILLING_TEMPLATE
+    try:
+        return template.format(**values)
+    except (KeyError, IndexError, ValueError):
+        # A typo in the template (e.g. {amout}) must never stop the billing run: use the built-in wording.
+        return DEFAULT_BILLING_TEMPLATE.format(**values)
 
 
 def send_billing_sms(db: Session, provider: SmsProvider, customers: List[Customer], period: str, force: bool = False) -> dict:

@@ -23,6 +23,10 @@ class Settings(BaseSettings):
     HARAKAPAY_WEBHOOK_TOKEN: str = ""
     HARAKAPAY_WEBHOOK_URL: str = ""
     MONTHLY_FEE_TZS: int = 200  # testing value - set the real fee in .env
+    # Master switch for the PHONE payments (Mobile Money push, QR, wallet top-up). false = the customer can
+    # only pay into the bank account and upload the receipt. Nothing is deleted: set PUSH_ENABLED=true
+    # (Render dashboard -> Environment) to bring them back, no code change needed.
+    PUSH_ENABLED: bool = False
 
     # ---- branding: the ONE place the system name lives. Change it here (or APP_NAME in .env / Render)
     # and it changes everywhere: login page, headers, browser tab, SMS texts, PDFs, payment descriptions.
@@ -57,6 +61,11 @@ class Settings(BaseSettings):
     MESEJI_API_KEY: str = ""
     MESEJI_BASE_URL: str = "https://meseji.co.tz/api/v1"
     MESEJI_SENDER_ID: str = "MESEJI"  # "MESEJI" is the default sender available to everyone; use your own once approved
+    # Wording of the monthly billing SMS. Empty = the built-in text (see app/sms/service.py). To change the
+    # wording without touching code, set BILLING_SMS_TEMPLATE in Render. Pieces you can use:
+    #   {app} {name} {amount} {period} {bank} {account} {account_name} {url}
+    # Keep it short: every 160 characters = 1 SMS charged.
+    BILLING_SMS_TEMPLATE: str = ""
 
     # ---- IoT bin sensors ----
     SENSOR_API_KEY: str = ""  # sensors send this in the X-Sensor-Key header. Empty = sensors are refused.

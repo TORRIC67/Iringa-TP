@@ -1,10 +1,10 @@
-// "Choose how to pay": three ways, each with its own panel.
+// "Choose how to pay": three ways, each with its own panel (phone ways only while the server has PUSH_ENABLED on).
 //   Mobile Money - a payment request is pushed to the customer's phone (to their own number or another one)
 //   QR Code      - scan with a wallet or bank app (offered only when the payment provider can issue QR codes)
 //   Bank         - pay into the company account, then upload the receipt for an admin to verify
 import { useCallback, useEffect, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
-import { collectPayment, createQrPayment, getMyBankReceipts, getPaymentMethods, getPaymentStatus, payBillFromWallet, uploadBankReceipt } from "../api/payments";
+import { collectPayment, createQrPayment, getMyBankReceipts, getPaymentStatus, payBillFromWallet, uploadBankReceipt } from "../api/payments";
 import { useI18n } from "../useI18n";
 import { I } from "./Icon.jsx";
 import { NETWORKS } from "./networks.js";
@@ -212,8 +212,22 @@ function QrPane({ customer, fee, onPaid }) {
 // ---------------------------------------------------------------- Bank panel
 const RECEIPT_STATUS = { pending: ["receipt_status_pending", "wait"], approved: ["receipt_status_approved", "ok"], rejected: ["receipt_status_rejected", "bad"] };
 
-function BankPane({ customer, fee, bank, receipts, reloadReceipts, onPaid }) {
+function BankPane({ customer, fee, bank, receipts, reloadReceipts, walletBalance, onPaid, onToast }) {
   const { t } = useI18n();
+  const [walletBusy, setWalletBusy] = useState(false);
+  const canWallet = walletBalance !== null && walletBalance !== undefined && walletBalance >= fee;
+  async function payWallet() {
+    setWalletBusy(true);
+    try {
+      await payBillFromWallet(customer.id);
+      onToast?.({ ok: true, text: t("paid_from_wallet_success") });
+      onPaid?.();
+    } catch (e) {
+      onToast?.({ ok: false, text: e.message });
+    } finally {
+      setWalletBusy(false);
+    }
+  }
   const [amount, setAmount] = useState(String(fee));
   const [reference, setReference] = useState("");
   const [file, setFile] = useState(null);
@@ -263,6 +277,12 @@ function BankPane({ customer, fee, bank, receipts, reloadReceipts, onPaid }) {
       </div>
       <p className="cx-msg" style={{ color: "var(--muted)", fontWeight: 400 }}>{t("bank_amount_hint", { amount: money(fee) })} {t("bank_upload_hint")}</p>
 
+      {canWallet && !hasPending && (
+        <button type="button" className="cx-btn ghost block sm" onClick={payWallet} disabled={walletBusy}>
+          <I n="wallet" size={17} />{t("cx_wallet_pay", { amount: money(fee) })}
+        </button>
+      )}
+
       {hasPending ? (
         <div className="cx-secure"><span className="sh"><I n="clock" size={22} /></span><div><b>{t("receipt_status_pending")}</b><small>{t("receipt_pending_banner")}</small></div></div>
       ) : (
@@ -306,27 +326,30 @@ function BankPane({ customer, fee, bank, receipts, reloadReceipts, onPaid }) {
 }
 
 // ---------------------------------------------------------------- the card
-export default function PayCard({ customer, fee, walletBalance, onPaid, onToast }) {
+export default function PayCard({ customer, fee, walletBalance, methods, onPaid, onToast }) {
   const { t, lang } = useI18n();
   const paid = customer.payment_status === "paid";
-  const [methods, setMethods] = useState(null); // {push, qr, bank}
-  const [pane, setPane] = useState("mm");
+  // methods = {push, qr, bank}, loaded by the dashboard page (null while loading). push=false means the
+  // server has phone payments switched off, so only the bank way is shown - no choice to make.
+  const [chosen, setChosen] = useState(null); // the tab the customer clicked; null = the default one
   const [receipts, setReceipts] = useState([]);
   const reloadReceipts = useCallback(() => getMyBankReceipts().then(setReceipts).catch(() => {}), []);
 
   useEffect(() => {
     if (paid) return;
-    getPaymentMethods().then(setMethods).catch(() => setMethods({ push: true, qr: false, bank: null }));
     reloadReceipts();
   }, [paid, reloadReceipts]);
 
+  const pushOk = !!methods?.push;
   const qrOk = !!methods?.qr;
   const bank = methods?.bank;
+  const pane = chosen || (pushOk ? "mm" : "bank");
+  const setPane = setChosen;
 
   return (
     <section id="cx-pay" className="cx-card cx-pay">
       <div className="cx-sec-h">
-        <div><div className="cx-eyebrow">{t("cx_quick_payment")}</div><h2>{paid ? t("cx_paid_title") : t("cx_choose_pay")}</h2></div>
+        <div><div className="cx-eyebrow">{t("cx_quick_payment")}</div><h2>{paid ? t("cx_paid_title") : t(pushOk ? "cx_choose_pay" : "cx_pay_bank_only")}</h2></div>
         <span className="cx-due"><I n="clock" size={15} />{t("cx_next_due")} <b>{nextPeriodLabel(lang)}</b></span>
       </div>
 
@@ -343,7 +366,7 @@ export default function PayCard({ customer, fee, walletBalance, onPaid, onToast 
         </div>
       ) : (
         <>
-          <div className="cx-methods" role="tablist">
+          {pushOk && <div className="cx-methods" role="tablist">
             <button type="button" role="tab" aria-selected={pane === "mm"} className={`cx-method ${pane === "mm" ? "on" : ""}`} onClick={() => setPane("mm")}>
               <span className="cx-m-ic"><I n="phone" size={26} /></span>
               <span className="cx-m-t"><b>{t("cx_pay_mm")}</b><small>{t("cx_pay_mm_sub")}</small></span>
@@ -376,11 +399,12 @@ export default function PayCard({ customer, fee, walletBalance, onPaid, onToast 
                 </span>
               </button>
             )}
-          </div>
+          </div>}
 
-          {pane === "mm" && <PushPane customer={customer} fee={fee} walletBalance={walletBalance} onPaid={onPaid} onToast={onToast} />}
-          {pane === "qr" && qrOk && <QrPane customer={customer} fee={fee} onPaid={onPaid} />}
-          {pane === "bank" && bank && <BankPane customer={customer} fee={fee} bank={bank} receipts={receipts} reloadReceipts={reloadReceipts} onPaid={onPaid} />}
+          {pushOk && pane === "mm" && <PushPane customer={customer} fee={fee} walletBalance={walletBalance} onPaid={onPaid} onToast={onToast} />}
+          {pushOk && pane === "qr" && qrOk && <QrPane customer={customer} fee={fee} onPaid={onPaid} />}
+          {(pane === "bank" || !pushOk) && bank && <BankPane customer={customer} fee={fee} bank={bank} receipts={receipts} reloadReceipts={reloadReceipts} walletBalance={walletBalance} onPaid={onPaid} onToast={onToast} />}
+          {methods && !pushOk && !bank && <p className="cx-msg bad">{t("cx_pay_none")}</p>}
         </>
       )}
     </section>

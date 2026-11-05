@@ -51,6 +51,8 @@ services:
         value: "39.271071"
       - key: FUEL_PRICE_TZS_PER_LITER
         value: "3000"
+      - key: PUSH_ENABLED
+        value: "false"
 
   # ---- Frontend (React + Vite, static) ----
   - type: web
