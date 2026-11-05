@@ -16,9 +16,9 @@ services:
       - key: SECRET_KEY
         generateValue: true
       - key: CORS_ORIGINS
-        value: '["https://takapay.onrender.com/"]'
+        value: '["https://takapay.onrender.com"]'
       - key: APP_URL
-        value: https://takapay.onrender.com/
+        value: https://takapay.onrender.com
       - key: PAYMENT_PROVIDER
         value: harakapay
       - key: HARAKAPAY_API_KEY
