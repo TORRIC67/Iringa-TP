@@ -10,12 +10,26 @@ function billingSummary(r, t) {
     r.failed ? t("billing_failed_count", { n: r.failed }) : null,
     r.already_sent ? t("billing_already_sent", { n: r.already_sent }) : null,
     r.skipped_paid ? t("billing_skipped_paid", { n: r.skipped_paid }) : null,
+    r.skipped_recent ? t("remind_skipped_recent", { n: r.skipped_recent }) : null,
   ].filter(Boolean);
   let text = parts.join(", ");
   const firstError = r.details.find((d) => !d.ok)?.error;
   if (firstError) text += `. ${t("billing_error_prefix", { err: firstError })}`;
   if (r.sms_provider === "mock") text += ` ${t("billing_mock_note")}`;
   return text;
+}
+
+// "When was this customer last texted": {main: "3 Nov, 14:05", sub: "Siku 3 zilizopita"}. The server sends UTC;
+// a timestamp with no time-zone mark is treated as UTC so every browser shows the same moment.
+function describeSms(iso, t, lang) {
+  if (!iso) return null;
+  const d = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(iso) ? iso : `${iso}Z`);
+  if (Number.isNaN(d.getTime())) return null;
+  const locale = lang === "sw" ? "sw-TZ" : lang === "fr" ? "fr-FR" : "en-GB";
+  const main = d.toLocaleString(locale, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 86400000);
+  const sub = days <= 0 ? t("sms_today") : days === 1 ? t("sms_yesterday") : t("sms_days_ago", { n: days });
+  return { main, sub };
 }
 
 const STATUS_BADGE = { registered: "status_badge_registered", billed: "status_badge_billed", paid: "status_badge_paid" };
@@ -80,7 +94,7 @@ function EditRow({ customer, onSaved, onCancel }) {
 }
 
 export default function Residents() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [rows, setRows] = useState([]);
   const [status, setStatus] = useState("");
   const [search, setSearch] = useState("");
@@ -107,6 +121,27 @@ export default function Residents() {
     try {
       const r = await post("/admin/billing/send", ids ? { customer_ids: ids } : {});
       setNote({ ok: r.failed === 0, text: billingSummary(r, t) });
+      await load();
+    } catch (e) {
+      setNote({ ok: false, text: e.message });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Reminder: ids = [one customer] (small guard of 1 hour against a double click) or nothing (= everyone who has not
+  // paid; anyone texted in the last 24 hours is skipped). Always asks first, because every SMS is charged.
+  async function remind(ids, r) {
+    const when = r ? (describeSms(r.last_sms_at, t, lang) ? `${describeSms(r.last_sms_at, t, lang).main} (${describeSms(r.last_sms_at, t, lang).sub})` : t("sms_never")) : "";
+    const question = ids
+      ? t("confirm_remind_one", { name: r.full_name, when })
+      : t("confirm_remind_all", { n: rows.filter((x) => x.is_active && x.phone_verified !== false && x.payment_status !== "paid").length });
+    if (!window.confirm(question)) return;
+    setBusy(true);
+    setNote(null);
+    try {
+      const res = await post("/admin/billing/remind", ids ? { customer_ids: ids, recent_hours: 1 } : { recent_hours: 24 });
+      setNote({ ok: res.failed === 0, text: billingSummary(res, t) });
       await load();
     } catch (e) {
       setNote({ ok: false, text: e.message });
@@ -169,6 +204,7 @@ export default function Residents() {
         <button className="btn" disabled={busy} onClick={() => sendBilling(null)}>
           {busy ? t("sending_ellipsis") : t("send_billing_all")}
         </button>
+        <button className="btn ghost" disabled={busy} onClick={() => remind(null)}>{t("remind_all")}</button>
         <label style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
           <input type="checkbox" checked={showRemoved} onChange={(e) => setShowRemoved(e.target.checked)} />
           {t("show_removed")}
@@ -181,7 +217,7 @@ export default function Residents() {
           <thead>
             <tr>
               <th>{t("th_name")}</th><th>{t("th_phone")}</th><th>{t("th_ward")}</th>
-              <th>{t("th_fee")}</th><th>{t("th_status")}</th><th>{t("th_actions")}</th>
+              <th>{t("th_fee")}</th><th>{t("th_status")}</th><th>{t("th_last_sms")}</th><th>{t("th_actions")}</th>
             </tr>
           </thead>
           <tbody>
@@ -206,13 +242,30 @@ export default function Residents() {
                     )}
                   </td>
                   <td>
+                    {(() => {
+                      const sms = describeSms(r.last_sms_at, t, lang);
+                      if (!sms) return <span className="muted">{t("sms_never")}</span>;
+                      return (
+                        <>
+                          {sms.main}
+                          <div className="muted" style={{ fontSize: 12 }}>
+                            {sms.sub}{r.last_sms_kind ? ` · ${t(r.last_sms_kind === "reminder" ? "sms_kind_reminder" : "sms_kind_billing")}` : ""}
+                            {r.last_sms_status === "failed" && <b style={{ color: "var(--red)" }}> · {t("sms_failed_label")}</b>}
+                          </div>
+                        </>
+                      );
+                    })()}
+                  </td>
+                  <td>
                     <div className="row" style={{ margin: 0 }}>
                       {!r.is_active ? (
                         <button className="btn ghost" disabled={busy} onClick={() => reactivate(r)}>{t("reactivate_btn")}</button>
                       ) : (
                         <>
                           {r.phone_verified !== false && r.payment_status !== "paid" && (
-                            <button className="btn ghost" disabled={busy} onClick={() => sendBilling([r.id])}>{t("send_billing_one")}</button>
+                            r.billing_sms_sent
+                              ? <button className="btn ghost" disabled={busy} onClick={() => remind([r.id], r)}>{t("remind_one")}</button>
+                              : <button className="btn ghost" disabled={busy} onClick={() => sendBilling([r.id])}>{t("send_billing_one")}</button>
                           )}
                           {/* Sends the USSD payment prompt to the customer's phone (only once their phone is verified, and only while phone payments are switched on: PUSH_ENABLED) */}
                           {pushOn && r.phone_verified !== false && <MakePaymentButton customerId={r.id} alreadyPaid={r.payment_status === "paid"} onPaid={load} />}
@@ -227,7 +280,7 @@ export default function Residents() {
                 </tr>
               )
             )}
-            {shown.length === 0 && <tr><td colSpan={6} className="muted">{t("no_customers")}</td></tr>}
+            {shown.length === 0 && <tr><td colSpan={7} className="muted">{t("no_customers")}</td></tr>}
           </tbody>
         </table>
       </div>

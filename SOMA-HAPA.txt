@@ -1,0 +1,33 @@
+SASISHO LA 2: kumbusha wateja kwa SMS + "SMS ya mwisho" + SMS ya kiotomatiki tarehe 1
+=================================================================================
+
+JINSI YA KUWEKA (kama mara ya kwanza)
+1. Fungua zip. Ndani ya folda "TakaPay-update-2" kuna "backend" na "frontend".
+2. Nakili "backend" na "frontend" kisha ubandike ndani ya C:\Users\MR SALVATORY\Downloads\TakaPay
+   (si ndani ya frontend/backend). Chagua "Replace the files in the destination".
+3. SOMA-HAPA.txt huhitaji kuliweka. render.yaml HAIMO kwenye sasisho hili (kwa hiyo marekebisho yako ya CORS hayaguswi).
+4. Kwenye PowerShell ndani ya TakaPay:
+      git status          (inapaswa kuonyesha faili 8 tu)
+      git add backend frontend
+      git commit -m "Kumbusha kwa SMS + SMS ya mwisho"
+      git push
+
+NINI KIPYA
+- Jedwali la wateja lina safu mpya "SMS ya mwisho": tarehe, saa, siku ngapi zimepita, aina (ada/kumbusho) na kama ilishindwa.
+- Kitufe cha kila mteja: kama alishatumiwa SMS ya ada mwezi huu kinakuwa "Kumbusha" (kinauliza kwanza, kikionyesha SMS ya mwisho).
+  Kama bado hajatumiwa, kinabaki "Tuma SMS ya bili".
+- Juu ya jedwali: kitufe "Kumbusha wote wasiolipa". Walio lipa wanarukwa; waliotumiwa SMS ndani ya saa 24 wanarukwa
+  (ili kubonyeza mara mbili kusikuletee gharama mara mbili).
+- Maneno ya kumbusho (SMS 1, herufi ~156):
+  TakaPay: Kumbusho Torry, ada ya 2026-11 TZS 200 bado haijalipwa. Lipa NMB 31410034454 (ADMIN SALU), kisha pakia risiti kwenye https://takapay.onrender.com
+  Kubadili maneno: Render -> takapay-api -> Environment -> BILLING_REMINDER_TEMPLATE
+  (vipande: {app} {name} {amount} {period} {bank} {account} {account_name} {url}).
+
+SMS YA KIOTOMATIKI TAREHE 1 (hiari, imezimwa hadi uweke neno la siri)
+1. Render -> takapay-api -> Environment -> ongeza CRON_SECRET = neno refu la siri (herufi 20+, bila nafasi). Save.
+2. Jisajili bure kwenye cron-job.org, tengeneza job mbili:
+   URL:  https://takapay-api.onrender.com/billing/auto-run?key=NENO_LAKO_LA_SIRI
+   Ratiba: tarehe 1 ya kila mwezi, saa 03:00 asubuhi na saa 03:10 asubuhi (Africa/Dar_es_Salaam)
+   Muda wa kusubiri (timeout) weka sekunde 60 au zaidi kwa sababu seva ya free inaweza kuchelewa kuamka.
+3. Haitatuma mara mbili: waliotumiwa SMS ya mwezi huo wanarukwa, na waliolipa pia.
+   Bila CRON_SECRET, anwani hiyo inajibu "Not found" kwa kila mtu.

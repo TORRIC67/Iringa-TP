@@ -22,6 +22,7 @@ from app.models.fleet import Driver, Truck
 from app.models.payment import Payment
 from app.models.provider import ServiceProvider
 from app.models.route import CollectionStop, Route
+from app.models.sms_log import SmsLog
 from app.models.user import Role, User
 from app.models.waste_bin import WasteBin
 from app.models.webhook_log import WebhookLog
@@ -486,7 +487,33 @@ def list_customers(
         q = q.where(Customer.ward == ward)
     if status:
         q = q.where(Customer.payment_status == status)
-    return db.scalars(q.order_by(Customer.id)).all()
+    return _with_sms_info(db, db.scalars(q.order_by(Customer.id)).all())
+
+
+def _with_sms_info(db: Session, customers: List[Customer]) -> List[CustomerOut]:
+    """Adds 'when did we last SMS this person' to each customer, using two queries for the whole list."""
+    out = [CustomerOut.model_validate(c) for c in customers]
+    ids = [c.id for c in customers]
+    if not ids:
+        return out
+    latest = {}
+    newest = select(func.max(SmsLog.id)).where(SmsLog.customer_id.in_(ids)).group_by(SmsLog.customer_id)
+    for row in db.scalars(select(SmsLog).where(SmsLog.id.in_(newest))):
+        latest[row.customer_id] = row
+    period = today_tz().strftime("%Y-%m")
+    billed = set(
+        db.scalars(
+            select(SmsLog.customer_id).where(
+                SmsLog.customer_id.in_(ids), SmsLog.kind == "billing", SmsLog.status == "ok", SmsLog.period == period
+            )
+        )
+    )
+    for o in out:
+        row = latest.get(o.id)
+        if row is not None:
+            o.last_sms_at, o.last_sms_status, o.last_sms_kind = row.created_at, row.status, row.kind
+        o.billing_sms_sent = o.id in billed
+    return out
 
 
 def _owned_customer(db: Session, customer_id: int, scope: Optional[int]) -> Customer:

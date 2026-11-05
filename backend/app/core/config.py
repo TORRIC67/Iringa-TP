@@ -66,6 +66,11 @@ class Settings(BaseSettings):
     #   {app} {name} {amount} {period} {bank} {account} {account_name} {url}
     # Keep it short: every 160 characters = 1 SMS charged.
     BILLING_SMS_TEMPLATE: str = ""
+    # Same idea for the reminder an admin sends later in the month (empty = built-in wording).
+    BILLING_REMINDER_TEMPLATE: str = ""
+    # Secret that lets an outside timer (e.g. cron-job.org) start the monthly billing SMS on the 1st.
+    # Empty = that door stays CLOSED. Set a long random value in Render to turn it on.
+    CRON_SECRET: str = ""
 
     # ---- IoT bin sensors ----
     SENSOR_API_KEY: str = ""  # sensors send this in the X-Sensor-Key header. Empty = sensors are refused.

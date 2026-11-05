@@ -156,6 +156,11 @@ class CustomerOut(BaseModel):
     monthly_fee_tzs: Optional[int] = None  # the RAW custom override (None = uses the zone's standard fee)
     effective_fee_tzs: int = 0  # what they actually owe - filled in by the endpoint
     phone_verified: bool = True  # False = signed up but has not entered the OTP yet
+    # The newest SMS we tried to send this customer (any kind), so the admin knows when to remind again.
+    last_sms_at: Optional[datetime] = None
+    last_sms_status: Optional[str] = None  # ok | failed
+    last_sms_kind: Optional[str] = None  # billing | reminder
+    billing_sms_sent: bool = False  # this month's first (billing) SMS already went out
     # Only set in the answer to a registration: did the OTP SMS go out, and if not, why.
     otp_sent: Optional[bool] = None
     otp_error: Optional[str] = None
