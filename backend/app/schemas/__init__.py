@@ -100,6 +100,43 @@ class AgentOut(BaseModel):
     provider_id: Optional[int] = None
     provider_name: Optional[str] = None
     wards: List[str] = []
+    # Cash ledger (filled in by the endpoint): what this agent collected door-to-door,
+    # and how much of it they still owe the company (not yet handed over).
+    cash_customers: int = 0
+    cash_collected_tzs: int = 0
+    cash_unremitted_tzs: int = 0
+    cash_remitted_tzs: int = 0
+
+
+class CashCollectRequest(BaseModel):
+    """Agent marks a customer's bill as paid with physical cash. Amount is NOT accepted -
+    the server always uses the customer's effective monthly fee."""
+    billing_period: Optional[str] = Field(default=None, pattern=r"^\d{4}-\d{2}$")  # default: this month
+
+
+class CashPaymentOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    order_id: str
+    customer_id: int
+    billing_period: str
+    amount: int
+    status: str
+
+
+class AgentSettleRequest(BaseModel):
+    note: Optional[str] = Field(default=None, max_length=200)  # optional remark for the audit trail
+
+
+class AgentRemittanceOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    amount_tzs: int
+    payments_count: int
+    note: Optional[str] = None
+    settled_by_name: Optional[str] = None  # filled in by the endpoint
+    created_at: datetime
 
 
 class ProviderCreate(BaseModel):
@@ -227,6 +264,7 @@ class PaymentHistoryOut(BaseModel):
     billing_period: str
     amount: int
     status: str
+    method: str = "push"  # push | qr | bank | wallet | cash - so the customer sees HOW they paid
     created_at: datetime
     completed_at: Optional[datetime] = None
 

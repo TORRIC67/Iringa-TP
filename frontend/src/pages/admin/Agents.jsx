@@ -3,6 +3,56 @@ import { del, get, patch, post } from "../../api/client";
 import { useAuth } from "../../auth.jsx";
 import { useI18n } from "../../useI18n";
 
+const tzs = (n) => Number(n || 0).toLocaleString();
+
+// Expandable row: the agent's cash totals + every recorded hand-over (audit history).
+function LedgerRow({ agent, onCancel }) {
+  const { t, lang } = useI18n();
+  const [rows, setRows] = useState(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    get(`/admin/agents/${agent.id}/remittances`).then(setRows).catch((e) => setError(e.message));
+  }, [agent.id]);
+
+  return (
+    <tr>
+      <td colSpan={7}>
+        <p className="muted" style={{ margin: "0 0 8px" }}>
+          <b>{agent.full_name}</b> - {t("agent_cash_collected_label")}: <b>{tzs(agent.cash_collected_tzs)}</b>
+          {" · "}{t("agent_cash_remitted_label")}: <b>{tzs(agent.cash_remitted_tzs)}</b>
+          {" · "}{t("agent_cash_unremitted_label")}: <b style={agent.cash_unremitted_tzs > 0 ? { color: "var(--red)" } : undefined}>{tzs(agent.cash_unremitted_tzs)}</b>
+        </p>
+        <b style={{ fontSize: 13 }}>{t("agent_remittances_title")}</b>
+        {error && <p className="err" style={{ margin: "6px 0 0" }}>{error}</p>}
+        {!rows && !error && <p className="muted">{t("loading")}</p>}
+        {rows && rows.length === 0 && <p className="muted" style={{ margin: "6px 0 0" }}>{t("agent_remittances_empty")}</p>}
+        {rows && rows.length > 0 && (
+          <table style={{ marginTop: 6 }}>
+            <thead>
+              <tr><th>{t("th_when")}</th><th>{t("th_amount")}</th><th>{t("th_payments")}</th><th>{t("th_by")}</th><th>{t("th_detail")}</th></tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.id}>
+                  <td>{new Date(r.created_at).toLocaleString(lang)}</td>
+                  <td>{tzs(r.amount_tzs)}</td>
+                  <td>{r.payments_count}</td>
+                  <td>{r.settled_by_name || "-"}</td>
+                  <td>{r.note || "-"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        <div className="row" style={{ margin: "8px 0 0" }}>
+          <button className="btn ghost" onClick={onCancel}>{t("cancel")}</button>
+        </div>
+      </td>
+    </tr>
+  );
+}
+
 function EditWardsRow({ agent, onSaved, onCancel }) {
   const { t } = useI18n();
   const [value, setValue] = useState(agent.wards.join(", "));
@@ -24,7 +74,7 @@ function EditWardsRow({ agent, onSaved, onCancel }) {
 
   return (
     <tr>
-      <td colSpan={5}>
+      <td colSpan={7}>
         <p className="muted" style={{ margin: "0 0 8px" }}><b>{agent.full_name}</b> - {t("agent_wards_edit_hint")}</p>
         <div className="row">
           <input style={{ flex: 1 }} value={value} onChange={(e) => setValue(e.target.value)} placeholder="Sinza, Kinondoni, Mwenge" />
@@ -44,6 +94,7 @@ export default function Agents() {
   const [rows, setRows] = useState([]);
   const [providers, setProviders] = useState([]);
   const [editingId, setEditingId] = useState(null);
+  const [ledgerId, setLedgerId] = useState(null); // agent whose cash ledger is expanded
   const [note, setNote] = useState(null);
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({ full_name: "", phone: "", password: "", wards: "", provider_id: "" });
@@ -100,6 +151,10 @@ export default function Agents() {
     window.confirm(t("confirm_remove_agent", { name: a.full_name })) &&
     act(() => del(`/admin/agents/${a.id}`), t("agent_removed_notice", { name: a.full_name }));
   const restore = (a) => act(() => post(`/admin/agents/${a.id}/reactivate`), t("agent_restored_notice", { name: a.full_name }));
+  // The agent handed over their collected cash: record it and clear their debt (history stays).
+  const settle = (a) =>
+    window.confirm(t("agent_confirm_settle", { name: a.full_name, amount: tzs(a.cash_unremitted_tzs) })) &&
+    act(() => post(`/admin/agents/${a.id}/settle-cash`, {}), t("agent_settled_notice", { name: a.full_name, amount: tzs(a.cash_unremitted_tzs) }));
 
   return (
     <>
@@ -128,20 +183,30 @@ export default function Agents() {
       <div className="table-wrap">
         <table>
           <thead>
-            <tr><th>{t("th_name")}</th><th>{t("th_phone")}</th><th>{t("agent_wards_column")}</th><th>{t("th_status")}</th><th>{t("th_actions")}</th></tr>
+            <tr>
+              <th>{t("th_name")}</th><th>{t("th_phone")}</th><th>{t("agent_wards_column")}</th>
+              <th>{t("th_cash_customers")}</th><th>{t("th_cash_unremitted")}</th>
+              <th>{t("th_status")}</th><th>{t("th_actions")}</th>
+            </tr>
           </thead>
           <tbody>
             {rows.map((a) =>
               editingId === a.id ? (
                 <EditWardsRow key={a.id} agent={a} onCancel={() => setEditingId(null)} onSaved={(updated) => { setRows((prev) => prev.map((r) => (r.id === updated.id ? updated : r))); setEditingId(null); }} />
+              ) : ledgerId === a.id ? (
+                <LedgerRow key={a.id} agent={a} onCancel={() => setLedgerId(null)} />
               ) : (
                 <tr key={a.id} style={a.is_active ? undefined : { opacity: 0.55 }}>
                   <td>{a.full_name}</td>
                   <td>{a.phone}</td>
                   <td>{a.wards.join(", ")}</td>
+                  <td>{a.cash_customers}</td>
+                  <td><b style={a.cash_unremitted_tzs > 0 ? { color: "var(--red)" } : undefined}>{tzs(a.cash_unremitted_tzs)}</b></td>
                   <td>{a.is_active ? <span className="badge paid">OK</span> : <span className="badge">{t("removed_badge")}</span>}</td>
                   <td>
                     <div className="row" style={{ margin: 0 }}>
+                      <button className="btn ghost" disabled={busy || a.cash_unremitted_tzs <= 0} onClick={() => settle(a)}>{t("agent_settle_btn")}</button>
+                      <button className="btn ghost" onClick={() => setLedgerId(a.id)}>{t("agent_ledger_btn")}</button>
                       {a.is_active ? (
                         <>
                           <button className="btn ghost" onClick={() => setEditingId(a.id)}>{t("edit_btn")}</button>
@@ -155,7 +220,7 @@ export default function Agents() {
                 </tr>
               )
             )}
-            {rows.length === 0 && <tr><td colSpan={5} className="muted">{t("agent_no_agents")}</td></tr>}
+            {rows.length === 0 && <tr><td colSpan={7} className="muted">{t("agent_no_agents")}</td></tr>}
           </tbody>
         </table>
       </div>

@@ -8,17 +8,20 @@ export default function Agent() {
   const { t } = useI18n();
   const [wards, setWards] = useState([]);
   const [customers, setCustomers] = useState([]);
+  const [cash, setCash] = useState(null); // my cash ledger: collected / owed / remitted
   const [error, setError] = useState("");
   const [form, setForm] = useState({ full_name: "", phone: "", password: "", ward: "", address: "", latitude: "", longitude: "" });
   const [note, setNote] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [cashBusy, setCashBusy] = useState(null); // customer id whose cash is being recorded
   const [verify, setVerify] = useState(null); // {phone, otp_sent, otp_error, name} while the OTP is pending
 
   const load = useCallback(async () => {
     try {
-      const [w, c] = await Promise.all([get("/agent/my-wards"), get("/agent/customers")]);
+      const [w, c, s] = await Promise.all([get("/agent/my-wards"), get("/agent/customers"), get("/agent/cash-summary")]);
       setWards(w.wards);
       setCustomers(c);
+      setCash(s);
       setForm((f) => ({ ...f, ward: f.ward || w.wards[0] || "" }));
     } catch (e) {
       setError(e.message);
@@ -55,6 +58,24 @@ export default function Agent() {
   }
 
   const STATUS_LABEL = { registered: t("status_registered"), billed: t("status_billed"), paid: t("status_paid") };
+  const tzs = (n) => Number(n || 0).toLocaleString();
+
+  // Received the monthly fee in physical cash -> customer becomes Paid at once,
+  // and the amount joins my unremitted debt until the admin records the hand-over.
+  async function collectCash(c) {
+    if (!window.confirm(t("agent_confirm_cash", { name: c.full_name, amount: tzs(c.effective_fee_tzs) }))) return;
+    setCashBusy(c.id);
+    setNote(null);
+    try {
+      const p = await post(`/agent/customers/${c.id}/collect-cash`, {});
+      setNote({ ok: true, text: t("agent_cash_collected_notice", { name: c.full_name, amount: tzs(p.amount) }) });
+      await load();
+    } catch (e) {
+      setNote({ ok: false, text: e.message });
+    } finally {
+      setCashBusy(null);
+    }
+  }
 
   return (
     <Layout>
@@ -65,6 +86,19 @@ export default function Agent() {
       </div>
 
       {error && <p className="err">{error}</p>}
+
+      {cash && (
+        <div className="card">
+          <h3>{t("agent_cash_title")}</h3>
+          <div className="stats" style={{ marginBottom: 8 }}>
+            <div className="stat"><b>{cash.cash_customers}</b><span>{t("agent_cash_customers_label")}</span></div>
+            <div className="stat"><b>{tzs(cash.cash_collected_tzs)}</b><span>{t("agent_cash_collected_label")}</span></div>
+            <div className="stat"><b style={cash.cash_unremitted_tzs > 0 ? { color: "var(--red)" } : undefined}>{tzs(cash.cash_unremitted_tzs)}</b><span>{t("agent_cash_unremitted_label")}</span></div>
+            <div className="stat"><b>{tzs(cash.cash_remitted_tzs)}</b><span>{t("agent_cash_remitted_label")}</span></div>
+          </div>
+          <p className="muted" style={{ margin: 0 }}>{t("agent_cash_hint")}</p>
+        </div>
+      )}
 
       {verify && (
         <div className="card form">
@@ -109,7 +143,7 @@ export default function Agent() {
       <div className="table-wrap">
         <table>
           <thead>
-            <tr><th>{t("th_name")}</th><th>{t("th_phone")}</th><th>{t("th_ward")}</th><th>{t("th_status")}</th></tr>
+            <tr><th>{t("th_name")}</th><th>{t("th_phone")}</th><th>{t("th_ward")}</th><th>{t("th_status")}</th><th>{t("th_actions")}</th></tr>
           </thead>
           <tbody>
             {customers.map((c) => (
@@ -119,11 +153,19 @@ export default function Agent() {
                 <td>{c.ward}</td>
                 <td>
                   <span className={`badge ${c.payment_status}`}>{STATUS_LABEL[c.payment_status]}</span>
+                  {c.payment_status !== "paid" && <span className="badge bin" style={{ marginLeft: 6 }}>{t("badge_unpaid")}</span>}
                   {c.phone_verified === false && <span className="badge" style={{ marginLeft: 6, background: "#fef3c7", color: "#92400e" }}>{t("badge_unverified")}</span>}
+                </td>
+                <td>
+                  {c.payment_status !== "paid" && c.is_active !== false && c.phone_verified !== false && (
+                    <button className="btn ghost" disabled={cashBusy !== null} onClick={() => collectCash(c)}>
+                      {cashBusy === c.id ? t("saving") : t("agent_mark_paid_btn")}
+                    </button>
+                  )}
                 </td>
               </tr>
             ))}
-            {customers.length === 0 && <tr><td colSpan={4} className="muted">{t("agent_no_customers")}</td></tr>}
+            {customers.length === 0 && <tr><td colSpan={5} className="muted">{t("agent_no_customers")}</td></tr>}
           </tbody>
         </table>
       </div>

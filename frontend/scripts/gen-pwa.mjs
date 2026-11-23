@@ -35,8 +35,8 @@ const manifest = {
   scope: "/",
   display: "standalone",
   orientation: "portrait",
-  background_color: "#020617",
-  theme_color: "#020617",
+  background_color: "#EEF3F9", // light is the app's default theme (see src/cx/theme.js)
+  theme_color: "#EEF3F9",
   lang: "sw",
   icons: [
     { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },

@@ -27,6 +27,7 @@ def build_receipt_pdf(payment, customer, provider_name: str) -> bytes:
         ("Zone", provider_name),
         ("Billing period", payment.billing_period),
         ("Amount paid", f"TZS {payment.amount:,}"),
+        ("Payment method", payment.method.upper()),  # PUSH | QR | BANK | WALLET | CASH
         ("Payment date", payment.completed_at.strftime("%d %b %Y, %H:%M") if payment.completed_at else "-"),
         ("Status", payment.status.upper()),
     ]

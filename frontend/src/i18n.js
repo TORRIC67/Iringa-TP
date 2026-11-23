@@ -16,10 +16,12 @@ const dict = {
   send: { sw: "Tuma", en: "Send", fr: "Envoyer" },
 
   // ---- errors ----
-  server_unreachable: {
-    sw: "Seva haipatikani. Hakikisha backend (uvicorn) inaendesha.",
-    en: "Can't reach the server. Make sure the backend (uvicorn) is running.",
-    fr: "Serveur injoignable. Vérifiez que le backend (uvicorn) est en cours d'exécution.",
+  // Calm, non-technical message shown for network/server faults. The api client appends a
+  // reference code, e.g. "... (ERR_CONN_01)" or "... (ERR_503)". Real details go to the console.
+  err_try_again: {
+    sw: "Hitilafu imetokea. Tafadhali jaribu tena baadaye.",
+    en: "Something went wrong. Please try again later.",
+    fr: "Une erreur s'est produite. Veuillez réessayer plus tard.",
   },
 
   // ---- login / register ----
@@ -456,6 +458,41 @@ const dict = {
   confirm_remove_agent: { sw: "Kumtoa {name}? Hataweza kuingia tena mpaka umrejeshe.", en: "Remove {name}? They won't be able to log in until restored.", fr: "Retirer {name} ? Il ne pourra plus se connecter tant qu'il ne sera pas rétabli." },
   agent_removed_notice: { sw: "Wakala {name} ameondolewa.", en: "Agent {name} removed.", fr: "Agent {name} retiré." },
   agent_restored_notice: { sw: "Wakala {name} amerejeshwa.", en: "Agent {name} restored.", fr: "Agent {name} rétabli." },
+
+  // ---- agent cash collection & remittance (debt ledger) ----
+  agent_cash_title: { sw: "Mkusanyiko wa taslimu", en: "Cash collections", fr: "Collectes en espèces" },
+  agent_cash_customers_label: { sw: "Wateja waliolipa taslimu", en: "Customers who paid cash", fr: "Clients payés en espèces" },
+  agent_cash_collected_label: { sw: "Jumla iliyokusanywa (TZS)", en: "Total collected (TZS)", fr: "Total collecté (TZS)" },
+  agent_cash_unremitted_label: { sw: "Haijafikishwa - deni (TZS)", en: "Not yet remitted - owed (TZS)", fr: "Non remis - dû (TZS)" },
+  agent_cash_remitted_label: { sw: "Jumla iliyofikishwa (TZS)", en: "Total remitted (TZS)", fr: "Total remis (TZS)" },
+  agent_cash_hint: {
+    sw: "Ukipokea ada taslimu kwa mteja, bonyeza 'Kusanya taslimu'. Mteja atawekwa 'Amelipa' mara moja. Taslimu hiyo ni deni lako kwa kampuni hadi uimkabidhi admin, ambaye ataibonyeza 'Imefikishwa'.",
+    en: "When you receive a fee in physical cash, press 'Collect cash'. The customer is marked Paid immediately. That cash is your debt to the company until you hand it to the admin, who records it as 'Remitted'.",
+    fr: "Quand vous recevez des frais en espèces, appuyez sur « Encaisser ». Le client est marqué Payé immédiatement. Ces espèces sont votre dette envers l'entreprise jusqu'à ce que vous les remettiez à l'administrateur, qui les enregistre comme « Remises ».",
+  },
+  agent_mark_paid_btn: { sw: "Kusanya taslimu", en: "Collect cash", fr: "Encaisser" },
+  agent_confirm_cash: {
+    sw: "Umepokea TZS {amount} taslimu kutoka kwa {name}? Atawekwa 'Amelipa' na kiasi kitaongezwa kwenye deni lako la kufikisha.",
+    en: "You received TZS {amount} in cash from {name}? They will be marked Paid and the amount added to your remittance debt.",
+    fr: "Vous avez reçu TZS {amount} en espèces de {name} ? Il sera marqué Payé et le montant ajouté à votre dette de remise.",
+  },
+  agent_cash_collected_notice: { sw: "{name} amewekwa 'Amelipa' (taslimu TZS {amount}).", en: "{name} marked Paid (cash TZS {amount}).", fr: "{name} marqué Payé (espèces TZS {amount})." },
+  badge_unpaid: { sw: "Hajalipa", en: "Unpaid", fr: "Impayé" },
+  th_cash_customers: { sw: "Wateja (taslimu)", en: "Cash customers", fr: "Clients (espèces)" },
+  th_cash_unremitted: { sw: "Deni la taslimu (TZS)", en: "Unremitted cash (TZS)", fr: "Espèces dues (TZS)" },
+  agent_settle_btn: { sw: "Pokea / Fikisha", en: "Settle cash", fr: "Régler" },
+  agent_confirm_settle: {
+    sw: "Umepokea TZS {amount} taslimu kutoka kwa {name}? Deni lake litafutwa na kumbukumbu zitabaki.",
+    en: "You received TZS {amount} in cash from {name}? Their debt will be cleared and the history kept.",
+    fr: "Vous avez reçu TZS {amount} en espèces de {name} ? Sa dette sera effacée et l'historique conservé.",
+  },
+  agent_settled_notice: { sw: "TZS {amount} kutoka kwa {name} yamepokelewa. Deni limefutwa.", en: "TZS {amount} from {name} received. Debt cleared.", fr: "TZS {amount} de {name} reçus. Dette effacée." },
+  agent_ledger_btn: { sw: "Kumbukumbu", en: "Ledger", fr: "Registre" },
+  agent_remittances_title: { sw: "Historia ya kufikisha taslimu", en: "Cash remittance history", fr: "Historique des remises d'espèces" },
+  agent_remittances_empty: { sw: "Hakuna kufikisha bado.", en: "No remittances yet.", fr: "Aucune remise pour le moment." },
+  th_amount: { sw: "Kiasi (TZS)", en: "Amount (TZS)", fr: "Montant (TZS)" },
+  th_payments: { sw: "Malipo", en: "Payments", fr: "Paiements" },
+  pay_method_cash: { sw: "Taslimu", en: "Cash", fr: "Espèces" },
 
   // ---- institutions / custom fee ----
   register_customer_hint: {

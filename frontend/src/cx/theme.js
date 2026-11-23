@@ -1,11 +1,12 @@
-// Dark / light mode for the customer screens. The choice is remembered on this device.
+// Light / dark mode for the customer screens. Light is the DEFAULT for new sessions;
+// a manual choice is remembered on this device (localStorage) across reloads.
 import { useCallback, useEffect, useState } from "react";
 
 const KEY = "cx-theme";
 
 export function useTheme() {
   const [theme, setThemeState] = useState(() => {
-    try { return localStorage.getItem(KEY) === "light" ? "light" : "dark"; } catch { return "dark"; }
+    try { return localStorage.getItem(KEY) === "dark" ? "dark" : "light"; } catch { return "light"; }
   });
   useEffect(() => {
     try { localStorage.setItem(KEY, theme); } catch { /* storage blocked: the choice just won't be remembered */ }

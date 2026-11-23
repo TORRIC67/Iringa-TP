@@ -50,7 +50,7 @@ export default function HistoryCard({ payments, onStart, onToast }) {
                   <span className={`ic ${wallet ? "wal" : ""}`}><I n={wallet ? "wallet" : "receipt"} size={20} /></span>
                   <div>
                     <b>{wallet ? t("wallet_topup_label") : periodLabel(p.billing_period, lang)}</b>
-                    <small>{dayLabel(p.completed_at || p.created_at, lang)}</small>
+                    <small>{dayLabel(p.completed_at || p.created_at, lang)}{p.method === "cash" ? ` · ${t("pay_method_cash")}` : ""}</small>
                   </div>
                   <div className="amt">
                     <b>TZS {money(p.amount)}</b>

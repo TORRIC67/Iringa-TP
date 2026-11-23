@@ -12,6 +12,38 @@ export const API = import.meta.env.VITE_API_URL || `${window.location.protocol}/
 export const getToken = () => localStorage.getItem("token");
 export const setToken = (t) => (t ? localStorage.setItem("token", t) : localStorage.removeItem("token"));
 
+// ---- user-friendly errors -------------------------------------------------------------
+// End-users never see raw server/network text ("Server haipatikani...", stack traces, ...).
+// They get one calm message plus a reference code; the REAL detail goes to the console for
+// developers. Business messages (4xx: "already paid", wrong password, ...) are written for
+// users on purpose, so those pass through unchanged.
+//   network unreachable -> ERR_CONN_01
+//   server error 5xx    -> ERR_500 / ERR_502 / ERR_503 / ERR_504 ... (the actual status)
+//   other/unknown       -> ERR_<status>
+function apiError(path, status, rawDetail) {
+  console.error(`[TakaPay] ${path} failed (${status || "network"}):`, rawDetail);
+  const code = status ? `ERR_${status}` : "ERR_CONN_01";
+  const err = new Error(`${t("err_try_again")} (${code})`);
+  err.status = status; // 409 = already paid, 403 = not allowed ...
+  err.code = code;
+  err.raw = rawDetail; // the untouched server answer, for debugging
+  return err;
+}
+
+// Turns a non-ok response into the error the UI shows. `detail` may be text or FastAPI's
+// validation list. 4xx details are user-facing business messages and are kept as they are.
+function responseError(path, res, data) {
+  let msg = data.detail;
+  if (Array.isArray(msg)) msg = msg.map((d) => `${(d.loc || []).slice(1).join(".")}: ${String(d.msg).replace(/^Value error,\s*/, "")}`).join("; ");
+  else if (msg && typeof msg === "object") msg = JSON.stringify(msg);
+  if (res.status === 401 && getToken()) window.dispatchEvent(new Event("auth-expired")); // token expired -> logout
+  if (res.status >= 500 || !msg) return apiError(path, res.status, msg || data); // server fault / no readable detail -> mask
+  console.warn(`[TakaPay] ${path} (${res.status}):`, msg);
+  const err = new Error(msg);
+  err.status = res.status;
+  return err;
+}
+
 export async function request(path, options = {}) {
   const headers = { ...(options.headers || {}) };
   const token = getToken();
@@ -23,23 +55,12 @@ export async function request(path, options = {}) {
   let res;
   try {
     res = await fetch(`${API}${path}`, { ...options, headers });
-  } catch {
-    const err = new Error(t("server_unreachable"));
-    err.status = 0;
-    throw err;
+  } catch (e) {
+    throw apiError(path, 0, e); // offline / server down / CORS - never show the raw TypeError
   }
 
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    // FastAPI sends errors in `detail` (text, or a list for validation errors)
-    let msg = data.detail;
-    if (Array.isArray(msg)) msg = msg.map((d) => `${(d.loc || []).slice(1).join(".")}: ${String(d.msg).replace(/^Value error,\s*/, "")}`).join("; ");
-    else if (msg && typeof msg === "object") msg = JSON.stringify(msg);
-    if (res.status === 401 && token) window.dispatchEvent(new Event("auth-expired")); // token expired -> logout
-    const err = new Error(msg || `Request failed (${res.status})`);
-    err.status = res.status; // 409 = already paid, 403 = not allowed ...
-    throw err;
-  }
+  if (!res.ok) throw responseError(path, res, data);
   return data;
 }
 
@@ -54,11 +75,13 @@ export async function downloadFile(path, fallbackName = "download") {
   const headers = {};
   const token = getToken();
   if (token) headers.Authorization = `Bearer ${token}`;
-  const res = await fetch(`${API}${path}`, { headers });
-  if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
-    throw new Error(data.detail || `Request failed (${res.status})`);
+  let res;
+  try {
+    res = await fetch(`${API}${path}`, { headers });
+  } catch (e) {
+    throw apiError(path, 0, e);
   }
+  if (!res.ok) throw responseError(path, res, await res.json().catch(() => ({})));
   const disposition = res.headers.get("Content-Disposition") || "";
   const match = disposition.match(/filename="?([^"]+)"?/);
   const filename = match ? match[1] : fallbackName;
@@ -81,11 +104,13 @@ export async function openFileInNewTab(path) {
     const headers = {};
     const token = getToken();
     if (token) headers.Authorization = `Bearer ${token}`;
-    const res = await fetch(`${API}${path}`, { headers });
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      throw new Error(data.detail || `Request failed (${res.status})`);
+    let res;
+    try {
+      res = await fetch(`${API}${path}`, { headers });
+    } catch (e) {
+      throw apiError(path, 0, e);
     }
+    if (!res.ok) throw responseError(path, res, await res.json().catch(() => ({})));
     const url = URL.createObjectURL(await res.blob());
     if (win) win.location.href = url;
     else window.open(url, "_blank");

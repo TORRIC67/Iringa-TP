@@ -38,6 +38,9 @@ NEW_COLUMNS = [
     ("users", "phone_verified", "BOOLEAN NOT NULL DEFAULT TRUE"),
     ("payments", "method", "VARCHAR(10) NOT NULL DEFAULT 'push'"),
     ("payments", "qr_data", "TEXT"),
+    # Agent cash collection: who collected the cash, and which hand-over (if any) settled it.
+    ("payments", "agent_id", "INTEGER"),
+    ("payments", "remittance_id", "INTEGER"),
 ]
 
 

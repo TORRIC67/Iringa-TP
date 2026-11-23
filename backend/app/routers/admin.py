@@ -28,12 +28,13 @@ from app.models.waste_bin import WasteBin
 from app.models.webhook_log import WebhookLog
 from app.routing.planner import complete_stop, route_details, stop_dict
 from app.schemas import (
-    AdminCreate, AdminOut, AgentCreate, AgentOut, AgentWardsUpdate, BinCreate, BinOut,
-    BinUpdate, CustomerCreate, CustomerOut, CustomerUpdate, DriverCreate, DriverOut,
+    AdminCreate, AdminOut, AgentCreate, AgentOut, AgentRemittanceOut, AgentSettleRequest, AgentWardsUpdate,
+    BinCreate, BinOut, BinUpdate, CustomerCreate, CustomerOut, CustomerUpdate, DriverCreate, DriverOut,
     PaymentHistoryOut, ProviderCreate, ProviderOut, ProviderUpdate,
 )
 from app.schemas import AdminUpdate, PhoneChangeConfirm, PhoneChangeRequest, ProfileUpdate
 from app.services import audit
+from app.services.agent_cash import CashCollectionError, agent_cash_summary, cash_summaries, list_remittances, settle_cash
 from app.services.billing import today_tz
 from app.services.customers import create_customer
 from app.services.otp import OtpError, confirm_phone_change, send_phone_change_otp
@@ -393,12 +394,13 @@ def list_drivers(scope: Optional[int] = Depends(get_optional_scope), db: Session
 
 
 # ---------- field agents (door-to-door collectors): managed by the zone's own admin ----------
-def _agent_out(db: Session, user: User) -> AgentOut:
+def _agent_out(db: Session, user: User, summary: Optional[dict] = None) -> AgentOut:
     provider = db.get(ServiceProvider, user.provider_id) if user.provider_id else None
     wards = db.scalars(select(AgentWard.ward).where(AgentWard.user_id == user.id).order_by(AgentWard.ward)).all()
     return AgentOut(
         id=user.id, full_name=user.full_name, phone=user.phone, is_active=user.is_active,
         provider_id=user.provider_id, provider_name=provider.name if provider else None, wards=list(wards),
+        **(summary if summary is not None else agent_cash_summary(db, user.id)),
     )
 
 
@@ -429,7 +431,9 @@ def list_agents(scope: Optional[int] = Depends(get_optional_scope), db: Session 
     q = select(User).where(User.role == Role.AGENT)
     if scope is not None:
         q = q.where(User.provider_id == scope)
-    return [_agent_out(db, u) for u in db.scalars(q.order_by(User.id)).all()]
+    agents = db.scalars(q.order_by(User.id)).all()
+    summaries = cash_summaries(db, [a.id for a in agents])  # one grouped query for the whole list
+    return [_agent_out(db, u, summaries[u.id]) for u in agents]
 
 
 def _owned_agent(db: Session, agent_id: int, scope: Optional[int]) -> User:
@@ -467,6 +471,35 @@ def reactivate_agent(agent_id: int, scope: Optional[int] = Depends(get_optional_
     agent.is_active = True
     db.commit()
     return _agent_out(db, agent)
+
+
+@router.post("/agents/{agent_id}/settle-cash", response_model=AgentOut)
+def settle_agent_cash(
+    agent_id: int, body: AgentSettleRequest,
+    user: User = Depends(require_roles(*Role.ADMINS)),
+    scope: Optional[int] = Depends(get_optional_scope), db: Session = Depends(get_db),
+):
+    """The agent handed over the physical cash they collected. Records the hand-over and
+    clears their owed balance; every payment stays in the history for auditing."""
+    agent = _owned_agent(db, agent_id, scope)
+    try:
+        settle_cash(db, agent=agent, admin=user, note=body.note)
+    except CashCollectionError as exc:
+        raise HTTPException(exc.status, str(exc))
+    return _agent_out(db, agent)
+
+
+@router.get("/agents/{agent_id}/remittances", response_model=List[AgentRemittanceOut])
+def agent_remittances(agent_id: int, scope: Optional[int] = Depends(get_optional_scope), db: Session = Depends(get_db)):
+    """History of cash hand-overs from this agent (who received it, how much, when)."""
+    agent = _owned_agent(db, agent_id, scope)
+    out = []
+    for r in list_remittances(db, agent.id):
+        item = AgentRemittanceOut.model_validate(r)
+        settler = db.get(User, r.settled_by_user_id)
+        item.settled_by_name = settler.full_name if settler else None
+        out.append(item)
+    return out
 
 
 # ---------- viewing things ----------

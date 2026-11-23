@@ -35,8 +35,13 @@ class Payment(Base):
     # instead of marking a bill paid - see on_payment_completed()).
     purpose: Mapped[str] = mapped_column(String(20), default="monthly_bill")
     # How the customer paid: "push" (USSD prompt), "qr", "bank" (transfer + uploaded receipt),
-    # or "wallet". Only used for reports/support - the money flow is the same for all of them.
+    # "wallet", or "cash" (a field agent collected physical money door-to-door).
     method: Mapped[str] = mapped_column(String(10), default="push")
+    # Cash only: the agent (users.id, role=agent) who collected the money. The cash is the
+    # agent's debt to the company until it is handed over (see AgentRemittance).
+    agent_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
+    # Cash only: set once an admin records the hand-over. NULL = still owed by the agent.
+    remittance_id: Mapped[Optional[int]] = mapped_column(ForeignKey("agent_remittances.id"), nullable=True, index=True)
     qr_data: Mapped[Optional[str]] = mapped_column(Text, nullable=True)  # text drawn as the QR code (method = qr)
     status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
