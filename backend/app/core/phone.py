@@ -8,23 +8,19 @@ Two layers on purpose:
 
 * validate_tz_mobile() - strict. Used ONLY when a number is typed in as NEW data
   (registering a customer/driver/agent/admin, editing a phone, paying from another phone).
-  It makes sure the number is a real-looking Tanzanian mobile number, not just any 10 digits.
-"""
+  It accepts the whole 06 and 07 blocks (real Tanzanian mobile ranges) and rejects the
+  obviously fake subscriber patterns people use to get past a form. The mobile operators
+  keep extending their ranges inside 06/07, so we do NOT maintain a fixed 3-digit list -
+  that would reject real customers (e.g. 063...)."""
 import re
 
-# Mobile prefixes in the TCRA National Numbering Plan (the 3 digits after the leading 0).
-# If TCRA assigns a new range, add it here - this is the only place that needs to change.
-TZ_MOBILE_PREFIXES = {
-    "061", "062",                 # Halotel
-    "065", "066", "067", "071", "077",  # Yas (Tigo / Zantel), Smile
-    "068", "069", "078",          # Airtel
-    "073",                        # TTCL
-    "074", "075", "076", "079",   # Vodacom
-}
+# TCRA mobile numbers start 06 or 07. Accept every range inside these two blocks;
+# if a new 3-digit prefix is assigned later, no code change is needed here.
+TZ_MOBILE_PREFIXES = ("06", "07")
 
 _INVALID_MSG = (
-    "Namba ya simu si sahihi. Tumia namba ya simu ya Tanzania, mfano 0754 123 456 au +255 754 123 456. "
-    "/ Invalid phone number. Use a Tanzanian mobile number, e.g. 0754 123 456 or +255 754 123 456."
+    "Namba ya simu si sahihi. Tumia namba ya simu ya Tanzania inayoanza 06 au 07, mfano 0754 123 456 au +255 754 123 456. "
+    "/ Invalid phone number. Use a Tanzanian mobile number starting with 06 or 07, e.g. 0754 123 456 or +255 754 123 456."
 )
 
 
@@ -55,7 +51,8 @@ def validate_tz_mobile(raw: str) -> str:
         local = normalize_phone(raw)
     except ValueError:
         raise ValueError(_INVALID_MSG)
-    if local[:3] not in TZ_MOBILE_PREFIXES:
+    # Whole 06/07 blocks are valid; operators keep extending the 3-digit ranges inside them.
+    if not local.startswith(TZ_MOBILE_PREFIXES):
         raise ValueError(_INVALID_MSG)
     if _looks_made_up(local[3:]):
         raise ValueError(_INVALID_MSG)
