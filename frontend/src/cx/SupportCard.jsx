@@ -14,9 +14,8 @@ function numberToWhatsApp(phone) {
   return digits;
 }
 
-export default function SupportCard({ onToast }) {
-  const { t } = useI18n();
-  const [open, setOpen] = useState(false);
+// Load the support number for whichever component shows it (the card, or the nav item).
+export function useSupportNumber() {
   const [support, setSupport] = useState(FALLBACK);
 
   useEffect(() => {
@@ -24,6 +23,13 @@ export default function SupportCard({ onToast }) {
       .then((s) => s?.phone && setSupport({ phone: s.phone, whatsapp: s.whatsapp || numberToWhatsApp(s.phone) }))
       .catch(() => { /* keep the fallback number: support must always be reachable */ });
   }, []);
+
+  return support;
+}
+
+export function SupportModal({ onClose, onToast }) {
+  const { t } = useI18n();
+  const support = useSupportNumber();
 
   async function copy() {
     const text = support.phone;
@@ -44,32 +50,39 @@ export default function SupportCard({ onToast }) {
   }
 
   return (
+    <Modal title={t("support_title")} onClose={onClose}>
+      <p className="cx-msg" style={{ color: "var(--muted)", fontWeight: 400 }}>{t("support_modal_hint")}</p>
+      <div className="cx-support-num">
+        <small>{t("support_number_label")}</small>
+        <b>{support.phone}</b>
+      </div>
+      <div className="cx-support-actions">
+        <button type="button" onClick={copy}>
+          <span><I n="copy" size={19} /></span>{t("support_copy")}
+        </button>
+        <a href={`https://wa.me/${support.whatsapp}`} target="_blank" rel="noreferrer">
+          <span><I n="whatsapp" size={19} /></span>{t("support_whatsapp")}
+        </a>
+        <a href={`tel:${support.phone}`}>
+          <span><I n="phone" size={19} /></span>{t("support_call")}
+        </a>
+      </div>
+    </Modal>
+  );
+}
+
+export default function SupportCard({ onToast }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+
+  return (
     <>
       <button type="button" className="cx-card cx-help cx-support" onClick={() => setOpen(true)}>
         <span className="hi"><I n="help" size={22} /></span>
         <span><b>{t("support_title")}</b><small>{t("support_sub")}</small></span>
         <span className="go"><I n="arrow" size={17} /></span>
       </button>
-      {open && (
-        <Modal title={t("support_title")} onClose={() => setOpen(false)}>
-          <p className="cx-msg" style={{ color: "var(--muted)", fontWeight: 400 }}>{t("support_modal_hint")}</p>
-          <div className="cx-support-num">
-            <small>{t("support_number_label")}</small>
-            <b>{support.phone}</b>
-          </div>
-          <div className="cx-support-actions">
-            <button type="button" onClick={copy}>
-              <span><I n="copy" size={19} /></span>{t("support_copy")}
-            </button>
-            <a href={`https://wa.me/${support.whatsapp}`} target="_blank" rel="noreferrer">
-              <span><I n="whatsapp" size={19} /></span>{t("support_whatsapp")}
-            </a>
-            <a href={`tel:${support.phone}`}>
-              <span><I n="phone" size={19} /></span>{t("support_call")}
-            </a>
-          </div>
-        </Modal>
-      )}
+      {open && <SupportModal onClose={() => setOpen(false)} onToast={onToast} />}
     </>
   );
 }

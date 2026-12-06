@@ -7,6 +7,7 @@ import { useBrand } from "../brand.jsx";
 import { useI18n } from "../useI18n";
 import { I, Sprite } from "./Icon.jsx";
 import Modal from "./Modal.jsx";
+import { SupportModal } from "./SupportCard.jsx";
 import { formatPhone } from "./format.js";
 import { usePwaInstall } from "./pwa.js";
 import { useBodyBackground, useTheme } from "./theme.js";
@@ -48,12 +49,13 @@ export function LangPills() {
   );
 }
 
-export default function Shell({ children }) {
+export default function Shell({ children, onToast }) {
   const { user, logout } = useAuth();
   const { t } = useI18n();
   const { theme, setTheme, toggle } = useTheme();
   const [active, setActive] = useState("dash");
   const [settings, setSettings] = useState(false);
+  const [support, setSupport] = useState(false);
   const customer = user?.customer;
   const pwa = usePwaInstall();
 
@@ -91,6 +93,7 @@ export default function Shell({ children }) {
               </button>
             ))}
             <button type="button" onClick={() => setSettings(true)}><I n="set" />{t("nav_settings")}</button>
+            <button type="button" onClick={() => setSupport(true)}><I n="help" />{t("nav_support")}</button>
           </nav>
           <div className="cx-sidefoot">
             <div className="cx-tip"><b>{t("cx_tip_title")}</b><small>{t("cx_tip_text")}</small></div>
@@ -133,6 +136,7 @@ export default function Shell({ children }) {
           <button type="button" className="cx-tab fab" onClick={() => pick("card", "cx-pay")} aria-label={t("nav_payments")}><span className="f"><I n="card" size={24} style={{ strokeWidth: 2.2 }} /></span><small>{t("nav_payments")}</small></button>
           <button type="button" className={`cx-tab ${active === "hist" ? "on" : ""}`} onClick={() => pick("hist", "cx-history")}><I n="hist" />{t("nav_history")}</button>
           <button type="button" className="cx-tab" onClick={() => setSettings(true)}><I n="set" />{t("nav_settings")}</button>
+          <button type="button" className="cx-tab" onClick={() => setSupport(true)}><I n="help" />{t("nav_support")}</button>
         </nav>
       </div>
 
@@ -169,6 +173,8 @@ export default function Shell({ children }) {
           </div>
         </Modal>
       )}
+
+      {support && <SupportModal onClose={() => setSupport(false)} onToast={onToast} />}
     </div>
   );
 }

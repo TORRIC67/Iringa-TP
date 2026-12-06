@@ -42,14 +42,14 @@ export default function Resident() {
     return () => clearTimeout(id);
   }, [toast]);
 
-  if (!customer) return <Shell><p style={{ padding: 20 }}>{t("no_customer_profile")}</p></Shell>;
+  if (!customer) return <Shell onToast={setToast}><p style={{ padding: 20 }}>{t("no_customer_profile")}</p></Shell>;
 
   // A payment finished (push, QR, wallet or an approved bank receipt): refresh everything on screen.
   const onPaid = () => { refresh(); reloadPayments(); reloadWallet(); };
   const scrollToPay = () => document.getElementById("cx-pay")?.scrollIntoView({ behavior: "smooth", block: "start" });
 
   return (
-    <Shell>
+    <Shell onToast={setToast}>
       <Hero user={user} customer={customer} />
       <div className="cx-grid">
         <PayCard customer={customer} fee={user.monthly_fee_tzs} walletBalance={wallet} methods={methods} onPaid={onPaid} onToast={setToast} />
