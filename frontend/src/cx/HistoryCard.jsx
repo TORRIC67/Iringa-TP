@@ -10,6 +10,7 @@ const PREVIEW = 3;
 const STATUS = {
   completed: ["cx_status_completed", "ok"],
   pending: ["cx_status_pending", "wait"],
+  pending_verification: ["cx_status_pending_verification", "wait"],
   failed: ["cx_status_failed", "bad"],
   needs_review: ["cx_status_review", "wait"],
 };

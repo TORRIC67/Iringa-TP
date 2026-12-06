@@ -12,6 +12,7 @@ from typing import Optional
 
 class PaymentStatus(str, Enum):
     PENDING = "pending"            # USSD push sent, customer has not approved yet
+    PENDING_VERIFICATION = "pending_verification"  # customer says they paid cash; the agent must confirm
     COMPLETED = "completed"        # money received -> customer counts as paid
     FAILED = "failed"              # customer cancelled / timed out / no funds
     NEEDS_REVIEW = "needs_review"  # provider says completed but the amount does not match; admin must check

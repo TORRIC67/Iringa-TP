@@ -16,8 +16,9 @@ from app.models.agent_ward import AgentWard
 from app.models.customer import Customer
 from app.models.user import Role, User
 from app.payments.service import AlreadyPaidError
-from app.schemas import CashCollectRequest, CashPaymentOut, CustomerCreate, CustomerOut
+from app.schemas import CashClaimOut, CashClaimReject, CashCollectRequest, CashPaymentOut, CustomerCreate, CustomerOut
 from app.services.agent_cash import CashCollectionError, agent_cash_summary, collect_cash
+from app.services.cash_claims import CashClaimError, confirm_cash_claim, list_agent_claims, reject_cash_claim
 from app.services.customers import create_customer
 
 router = APIRouter(prefix="/agent", tags=["agent"], dependencies=[Depends(require_roles(Role.AGENT))])
@@ -54,6 +55,39 @@ def register_my_customer(data: CustomerCreate, user: User = Depends(require_role
 def my_cash_summary(user: User = Depends(require_roles(Role.AGENT)), db: Session = Depends(get_db)):
     """What I collected in cash so far, and how much of it I still owe the company."""
     return agent_cash_summary(db, user.id)
+
+
+@router.get("/cash-claims", response_model=List[CashClaimOut])
+def my_cash_claims(user: User = Depends(require_roles(Role.AGENT)), db: Session = Depends(get_db)):
+    """Customers in my streets who say they paid me cash and are waiting for me to confirm."""
+    return list_agent_claims(db, user)
+
+
+@router.post("/cash-claims/{claim_id}/confirm", response_model=CashClaimOut)
+def confirm_customer_cash_claim(
+    claim_id: int,
+    user: User = Depends(require_roles(Role.AGENT)),
+    db: Session = Depends(get_db),
+):
+    """I received this cash: mark the customer paid and add the money to my remittance debt."""
+    try:
+        return confirm_cash_claim(db, agent=user, claim_id=claim_id)
+    except CashClaimError as exc:
+        raise HTTPException(exc.status, str(exc))
+
+
+@router.post("/cash-claims/{claim_id}/reject", response_model=CashClaimOut)
+def reject_customer_cash_claim(
+    claim_id: int,
+    body: CashClaimReject,
+    user: User = Depends(require_roles(Role.AGENT)),
+    db: Session = Depends(get_db),
+):
+    """I never received this cash. The customer may submit a new claim."""
+    try:
+        return reject_cash_claim(db, agent=user, claim_id=claim_id, reason=body.reason)
+    except CashClaimError as exc:
+        raise HTTPException(exc.status, str(exc))
 
 
 @router.post("/customers/{customer_id}/collect-cash", response_model=CashPaymentOut)

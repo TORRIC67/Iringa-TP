@@ -8,6 +8,8 @@ import PayCard from "../cx/PayCard.jsx";
 import WalletCard from "../cx/WalletCard.jsx";
 import HistoryCard from "../cx/HistoryCard.jsx";
 import FeedbackCard, { HelpCard } from "../cx/Feedback.jsx";
+import AnnouncementsCard from "../cx/AnnouncementsCard.jsx";
+import SupportCard from "../cx/SupportCard.jsx";
 import { I } from "../cx/Icon.jsx";
 import { useAuth } from "../auth.jsx";
 import { get } from "../api/client";
@@ -53,6 +55,8 @@ export default function Resident() {
         <PayCard customer={customer} fee={user.monthly_fee_tzs} walletBalance={wallet} methods={methods} onPaid={onPaid} onToast={setToast} />
         <div className="cx-sidecol">
           <WalletCard customer={customer} balance={wallet} canTopUp={!!methods?.push} onDone={() => { reloadWallet(); reloadPayments(); }} />
+          <AnnouncementsCard />
+          <SupportCard onToast={setToast} />
           <FeedbackCard />
           <HelpCard onToast={setToast} />
         </div>

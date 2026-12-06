@@ -17,6 +17,7 @@ from app.db.migrate import ensure_columns, ensure_default_provider, ensure_super
 from app.db.session import SessionLocal, engine
 from app.payments.service import reconcile_pending
 from app.routers import admin, agent, auth, billing, brand, complaints, payments, providers_public, receipts, routes, sensors
+from app.routers import announcements
 
 log = logging.getLogger("smarttaka")
 
@@ -73,6 +74,7 @@ app.include_router(agent.router)
 app.include_router(payments.router)
 app.include_router(receipts.router)
 app.include_router(brand.router)
+app.include_router(announcements.router)
 app.include_router(complaints.router)
 app.include_router(billing.router)
 app.include_router(billing.cron_router)

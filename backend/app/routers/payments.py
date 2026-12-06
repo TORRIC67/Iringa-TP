@@ -7,6 +7,8 @@
   POST /payments/qr                      resident (self) or admin -> creates a QR code to scan
   POST /payments/bank-receipt            resident (self) or admin -> upload proof of a bank transfer
   GET  /payments/bank-receipts/mine      resident -> my uploaded receipts and their review status
+  POST /payments/cash-claim              resident (self) -> say I paid cash to a field agent
+  GET  /payments/cash-claim/mine         resident -> my claim still waiting for an agent
   POST /payments/webhooks/harakapay      called by HarakaPay only (secret token in URL)
   GET  /payments/balance                 admin only -> HarakaPay wallet/float
   POST /payments/reconcile               admin only -> re-check all pending payments
@@ -48,9 +50,10 @@ from app.payments.service import (
     start_wallet_topup,
     sync_payment,
 )
-from app.schemas import BankReceiptOut, PaymentHistoryOut
+from app.schemas import BankReceiptOut, CashClaimCreate, CashClaimOut, PaymentHistoryOut
 from app.services.bank_receipts import ReceiptError, has_pending_receipt, save_receipt
 from app.services.billing import today_tz
+from app.services.cash_claims import CashClaimError, create_cash_claim, pending_claim_for_customer
 from app.services.receipts import build_receipt_pdf
 
 log = logging.getLogger(__name__)
@@ -320,7 +323,7 @@ def payment_methods(user=Depends(get_current_user), provider: PaymentProvider = 
             "account_name": settings.BANK_ACCOUNT_NAME.strip() or None,
         }
     push = bool(settings.PUSH_ENABLED)
-    return {"push": push, "qr": push and bool(provider.supports_qr), "bank": bank}
+    return {"push": push, "qr": push and bool(provider.supports_qr), "bank": bank, "cash": True}
 
 
 @router.post("/qr", response_model=QrPaymentOut)
@@ -404,6 +407,39 @@ def my_bank_receipts(user=Depends(get_current_user), db: Session = Depends(get_d
     return db.scalars(
         select(BankReceipt).where(BankReceipt.customer_id == customer.id).order_by(BankReceipt.id.desc()).limit(20)
     ).all()
+
+
+@router.post("/cash-claim", response_model=CashClaimOut, status_code=201)
+def claim_cash_payment(
+    body: CashClaimCreate,
+    db: Session = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    """The customer paid a field agent in cash and asks the agent to confirm it. The bill is
+    NOT marked paid yet: it waits as 'pending_verification' until an agent confirms."""
+    customer = db.get(Customer, body.customer_id)
+    if customer is None:
+        raise HTTPException(404, "Customer not found")
+    if not _can_access(user, customer):
+        raise HTTPException(403, "Not allowed")
+    _ensure_verified(customer)
+    try:
+        return create_cash_claim(db, customer=customer, billing_period=body.billing_period)
+    except AlreadyPaidError:
+        raise HTTPException(409, "Already paid for this period")
+    except CashClaimError as exc:
+        raise HTTPException(exc.status, str(exc))
+
+
+@router.get("/cash-claim/mine", response_model=Optional[CashClaimOut])
+def my_cash_claim(user=Depends(get_current_user), db: Session = Depends(get_db)):
+    """The logged-in resident's claim still waiting for an agent, or null."""
+    if user.role != Role.RESIDENT:
+        raise HTTPException(403, "Residents only")
+    customer = db.scalar(select(Customer).where(Customer.user_id == user.id))
+    if customer is None:
+        raise HTTPException(404, "No customer profile for this user")
+    return pending_claim_for_customer(db, customer.id)
 
 
 @router.get("/mine", response_model=list[PaymentHistoryOut])

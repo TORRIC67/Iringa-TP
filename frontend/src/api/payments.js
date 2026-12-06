@@ -15,8 +15,14 @@ export const getWallet = () => get("/payments/wallet");
 // "pending" | "completed" | "failed" | "needs_review"
 export const getPaymentStatus = (orderId) => get(`/payments/${encodeURIComponent(orderId)}`);
 
-// Which ways to pay are available: { push, qr, bank: {account_number, bank_name, account_name} | null }
+// Which ways to pay are available: { push, qr, bank: {account_number, bank_name, account_name} | null, cash }
 export const getPaymentMethods = () => get("/payments/methods");
+
+// "Lipa Cash kwa Wakala": submit a claim that waits for an agent to confirm. Returns the payment row.
+export const claimCashPayment = (customerId, billingPeriod) =>
+  post("/payments/cash-claim", { customer_id: customerId, billing_period: billingPeriod });
+// The resident's newest claim still waiting for an agent (or null).
+export const getMyCashClaim = () => get("/payments/cash-claim/mine");
 
 // Creates (or re-shows) a QR code for this month's bill. Returns { order_id, status, amount, qr_data, ... }
 export const createQrPayment = (customerId) => post("/payments/qr", { customer_id: customerId });

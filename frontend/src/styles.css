@@ -270,3 +270,33 @@ input, select, textarea { padding: 8px 10px; border: 1px solid #d1d5db; border-r
 
 /* ---- payment history: opened list scrolls instead of making the page endless ---- */
 .history-scroll { max-height: 380px; overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; }
+
+/* ---- announcements ("Toa Taarifa") + light modal for agent/admin ---- */
+.announce-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.announce-btn {
+  display: inline-flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 600;
+  padding: 11px 20px; border-radius: 10px; box-shadow: 0 6px 16px rgba(22, 163, 74, 0.28);
+}
+.claim-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.claim-actions .btn { white-space: nowrap; }
+
+.lm-back {
+  position: fixed; inset: 0; z-index: 2000; display: flex; align-items: flex-end; justify-content: center;
+  background: rgba(15, 23, 42, 0.45); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px);
+  animation: lm-fade 0.18s ease;
+}
+@keyframes lm-fade { from { opacity: 0; } to { opacity: 1; } }
+.lm-card {
+  width: 100%; max-width: 540px; max-height: 90vh; overflow: auto; background: #fff;
+  border-radius: 18px 18px 0 0; padding: 20px; box-shadow: 0 -20px 60px rgba(15, 23, 42, 0.25);
+  animation: lm-up 0.22s ease;
+}
+@keyframes lm-up { from { transform: translateY(30px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (min-width: 640px) {
+  .lm-back { align-items: center; padding: 20px; }
+  .lm-card { border-radius: 16px; }
+}
+.lm-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.lm-head h2 { margin: 0; font-size: 19px; }
+.lm-x { background: none; border: 0; font-size: 28px; line-height: 1; color: var(--muted); cursor: pointer; padding: 0 4px; }
+.lm-x:hover { color: var(--ink); }

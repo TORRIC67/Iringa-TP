@@ -124,6 +124,65 @@ class CashPaymentOut(BaseModel):
     status: str
 
 
+class CashClaimCreate(BaseModel):
+    """Resident says they paid an agent in cash. The amount is fixed server-side."""
+    customer_id: int
+    billing_period: Optional[str] = Field(default=None, pattern=r"^\d{4}-\d{2}$")  # default: this month
+
+
+class CashClaimOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    order_id: str
+    customer_id: int
+    billing_period: str
+    amount: int
+    status: str
+    created_at: datetime
+    customer_name: Optional[str] = None  # filled in for the agent's pending list
+    phone: Optional[str] = None
+    ward: Optional[str] = None
+
+
+class CashClaimReject(BaseModel):
+    reason: Optional[str] = Field(default=None, max_length=300)  # written to the audit log
+
+
+class AnnouncementCreate(BaseModel):
+    message: str = Field(min_length=1, max_length=1000)
+    # Empty/None = every street the sender covers (an agent's own streets, or the admin's whole zone).
+    ward: Optional[str] = Field(default=None, max_length=80)
+    # Only a super admin uses this, because they do not belong to one zone.
+    provider_id: Optional[int] = None
+
+    @field_validator("message")
+    @classmethod
+    def _clean_message(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("Message is required")
+        return v
+
+    @field_validator("ward")
+    @classmethod
+    def _clean_ward(cls, v: Optional[str]) -> Optional[str]:
+        v = v.strip() if v else None
+        return v or None
+
+
+class AnnouncementOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    message: str
+    ward: Optional[str] = None
+    agent_id: Optional[int] = None
+    author_name: Optional[str] = None  # filled in by the endpoint
+    agent_name: Optional[str] = None
+    created_at: datetime
+
+
 class AgentSettleRequest(BaseModel):
     note: Optional[str] = Field(default=None, max_length=200)  # optional remark for the audit trail
 

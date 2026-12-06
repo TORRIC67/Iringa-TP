@@ -486,3 +486,35 @@ a.cx-btn{text-decoration:none}
 /* ---------- install app ---------- */
 .cx-install{color:var(--gtext);border-color:var(--gline);background:var(--gsoft)}
 .cx-install-hint{font-size:13px;line-height:1.6;color:var(--muted);padding:12px 14px;border-radius:14px;background:var(--fill);border:1px solid var(--line)}
+
+/* ==================== announcements / support / cash claim ==================== */
+/* The customer dashboard side column */
+.cx-announce{padding:20px}
+.cx-ann-head{display:flex;align-items:center;gap:12px}
+.cx-ann-ic{flex:none;width:44px;height:44px;border-radius:14px;display:grid;place-items:center;color:var(--gtext);background:var(--gsoft);border:1px solid var(--gline);box-shadow:0 0 26px -8px rgba(34,197,94,.55)}
+.cx-ann-head h2{margin-top:3px;font-size:18px;font-weight:700;letter-spacing:-.3px}
+.cx-ann-list{list-style:none;margin-top:14px;display:grid;gap:12px;max-height:260px;overflow:auto;padding-right:4px}
+.cx-ann-list li{display:flex;gap:10px}
+.cx-ann-dot{flex:none;width:7px;height:7px;margin-top:6px;border-radius:50%;background:var(--green);box-shadow:0 0 8px rgba(34,197,94,.8)}
+.cx-ann-list p{font-size:13px;line-height:1.55;color:var(--text);white-space:pre-wrap;overflow-wrap:anywhere}
+.cx-ann-list small{display:block;margin-top:4px;font-size:11px;color:var(--dim)}
+
+.cx-support .hi{color:var(--gtext);background:var(--gsoft);box-shadow:0 0 26px -6px rgba(34,197,94,.55)}
+.cx-support-num{margin-top:16px;padding:16px;border-radius:18px;background:var(--fill);border:1px solid var(--line);text-align:center}
+.cx-support-num small{display:block;font-size:11px;letter-spacing:.4px;color:var(--muted)}
+.cx-support-num b{display:block;margin-top:5px;font-size:26px;font-weight:700;letter-spacing:.5px;overflow-wrap:anywhere}
+.cx-support-actions{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}
+.cx-support-actions button,.cx-support-actions a{display:grid;justify-items:center;gap:7px;padding:14px 6px;border-radius:16px;border:1px solid var(--line);background:var(--fill2);font-size:11.5px;color:var(--text);text-decoration:none;transition:.2s}
+.cx-support-actions button:hover,.cx-support-actions a:hover{background:var(--fill3);transform:translateY(-2px)}
+.cx-support-actions span{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;color:var(--btn-text);background:linear-gradient(135deg,#86efac,#22C55E)}
+.cx-support-actions a:nth-child(2) span{background:#25D366;color:#fff}
+.cx-support-actions a:nth-child(3) span{background:linear-gradient(135deg,#86efac,#22C55E 55%,#16a34a);color:#03140a}
+
+.cx-cashwait{display:grid;justify-items:center;text-align:center;gap:6px}
+.cx-cashwait .big{width:58px;height:58px;border-radius:18px;display:grid;place-items:center;color:#B45309;background:rgba(245,158,11,.14);border:1px solid rgba(245,158,11,.4);box-shadow:0 0 30px -8px rgba(245,158,11,.55)}
+.cx-cashwait h3{font-size:17px;font-weight:700;letter-spacing:-.2px}
+.cx-cashwait p{font-size:12.5px;line-height:1.55;color:var(--muted);max-width:430px}
+.cx-cashwait .cx-break{margin-top:10px;text-align:left}
+
+@media (min-width:720px){.cx-methods.with-cash{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:1099px){.cx-announce{order:1}.cx-support{order:2}}

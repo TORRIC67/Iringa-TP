@@ -1,7 +1,7 @@
 import { useState } from "react";
 import {
   LayoutDashboard, Users, UserPlus, Trash2, Truck, Route, MessageSquare,
-  BarChart3, Shield, Building2, Footprints, Receipt, User,
+  BarChart3, Shield, Building2, Footprints, Receipt, User, Megaphone,
 } from "lucide-react";
 import AdminLayout from "../components/AdminLayout.jsx";
 import Overview from "./admin/Overview.jsx";
@@ -11,6 +11,7 @@ import Bins from "./admin/Bins.jsx";
 import Fleet from "./admin/Fleet.jsx";
 import RoutesTab from "./admin/Routes.jsx";
 import Complaints from "./admin/Complaints.jsx";
+import Announcements from "./admin/Announcements.jsx";
 import Reports from "./admin/Reports.jsx";
 import Receipts from "./admin/Receipts.jsx";
 import Admins from "./admin/Admins.jsx";
@@ -29,6 +30,7 @@ const TAB_IDS = [
   ["fleet", "tab_fleet", Fleet, <Truck size={ICON_SIZE} />],
   ["routes", "tab_routes", RoutesTab, <Route size={ICON_SIZE} />],
   ["complaints", "tab_complaints", Complaints, <MessageSquare size={ICON_SIZE} />],
+  ["announcements", "tab_announcements", Announcements, <Megaphone size={ICON_SIZE} />],
   ["agents", "tab_agents", Agents, <Footprints size={ICON_SIZE} />],
   ["receipts", "tab_receipts", Receipts, <Receipt size={ICON_SIZE} />],
   ["reports", "tab_reports", Reports, <BarChart3 size={ICON_SIZE} />],

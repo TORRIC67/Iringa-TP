@@ -4,7 +4,7 @@
 //   Bank         - pay into the company account, then upload the receipt for an admin to verify
 import { useCallback, useEffect, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
-import { collectPayment, createQrPayment, getMyBankReceipts, getPaymentStatus, payBillFromWallet, uploadBankReceipt } from "../api/payments";
+import { claimCashPayment, collectPayment, createQrPayment, getMyBankReceipts, getMyCashClaim, getPaymentStatus, payBillFromWallet, uploadBankReceipt } from "../api/payments";
 import { useI18n } from "../useI18n";
 import { I } from "./Icon.jsx";
 import { NETWORKS } from "./networks.js";
@@ -325,6 +325,88 @@ function BankPane({ customer, fee, bank, receipts, reloadReceipts, walletBalance
   );
 }
 
+// ---------------------------------------------------------------- Cash to agent panel
+// The customer says they handed cash to a field agent. Nothing is paid yet: the claim waits
+// for confirmation. This panel only ever shows the claim for the current bill.
+function CashPane({ customer, fee, onPaid, onToast }) {
+  const { t, lang } = useI18n();
+  const [claim, setClaim] = useState(undefined); // undefined = loading, null = nothing waiting
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const load = useCallback(async () => {
+    try { setClaim(await getMyCashClaim()); }
+    catch { setClaim(null); }
+  }, []);
+  useEffect(() => { load(); }, [load]);
+
+  async function submit() {
+    setBusy(true);
+    setError("");
+    try {
+      const p = await claimCashPayment(customer.id);
+      setClaim(p);
+      onToast?.({ ok: true, text: t("cash_claim_created") });
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function check() {
+    setBusy(true);
+    setError("");
+    try {
+      const p = await getMyCashClaim();
+      setClaim(p);
+      if (!p) onPaid?.(); // the agent confirmed or rejected it: refresh the dashboard
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="cx-pane">
+      {claim === undefined && <p className="cx-msg"><span className="cx-spin" style={{ display: "inline-block", verticalAlign: -4, marginRight: 8 }} />{t("loading")}</p>}
+
+      {claim && (
+        <div className="cx-cashwait">
+          <span className="big"><I n="clock" size={26} /></span>
+          <h3>{t("cash_claim_waiting_title")}</h3>
+          <p>{t("cash_claim_waiting_hint")}</p>
+          <div className="cx-break" style={{ width: "100%" }}>
+            <div><span>{t("cash_claim_amount_label")}</span><b>TZS {money(claim.amount)}</b></div>
+            <div><span>{t("th_period")}</span><b>{claim.billing_period}</b></div>
+          </div>
+          <button type="button" className="cx-btn ghost block sm" onClick={check} disabled={busy}>
+            {busy ? <span className="cx-spin" /> : <><I n="hist" size={17} />{t("cash_claim_check_btn")}</>}
+          </button>
+        </div>
+      )}
+
+      {claim === null && (
+        <>
+          <p className="cx-msg" style={{ color: "var(--muted)", fontWeight: 400 }}>{t("cash_claim_hint")}</p>
+          <div className="cx-break">
+            <div><span>{t("cash_claim_amount_label")}</span><b>TZS {money(fee)}</b></div>
+            <div><span>{t("th_period")}</span><b>{currentPeriodLabel(lang)}</b></div>
+            <div className="tot"><span>{t("cx_break_total")}</span><b>TZS {money(fee)}</b></div>
+          </div>
+          <button type="button" className="cx-btn" onClick={submit} disabled={busy || customer.phone_verified === false}>
+            {busy ? <><span className="cx-spin" />{t("saving")}</> : <>{t("cash_claim_btn")}<span className="arr"><I n="arrow" size={17} style={{ strokeWidth: 2.4 }} /></span></>}
+          </button>
+          {customer.phone_verified === false && <p className="cx-msg bad">{t("badge_unverified")}</p>}
+        </>
+      )}
+
+      {error && <p className="cx-msg bad">{error}</p>}
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------- the card
 export default function PayCard({ customer, fee, walletBalance, methods, onPaid, onToast }) {
   const { t, lang } = useI18n();
@@ -343,13 +425,14 @@ export default function PayCard({ customer, fee, walletBalance, methods, onPaid,
   const pushOk = !!methods?.push;
   const qrOk = !!methods?.qr;
   const bank = methods?.bank;
-  const pane = chosen || (pushOk ? "mm" : "bank");
+  const cashOk = !!methods?.cash;
+  const pane = chosen || (pushOk ? "mm" : bank ? "bank" : cashOk ? "cash" : "mm");
   const setPane = setChosen;
 
   return (
     <section id="cx-pay" className="cx-card cx-pay">
       <div className="cx-sec-h">
-        <div><div className="cx-eyebrow">{t("cx_quick_payment")}</div><h2>{paid ? t("cx_paid_title") : t(pushOk ? "cx_choose_pay" : "cx_pay_bank_only")}</h2></div>
+        <div><div className="cx-eyebrow">{t("cx_quick_payment")}</div><h2>{paid ? t("cx_paid_title") : t(pushOk || bank || cashOk ? "cx_choose_pay" : "cx_pay_bank_only")}</h2></div>
         <span className="cx-due"><I n="clock" size={15} />{t("cx_next_due")} <b>{nextPeriodLabel(lang)}</b></span>
       </div>
 
@@ -366,8 +449,8 @@ export default function PayCard({ customer, fee, walletBalance, methods, onPaid,
         </div>
       ) : (
         <>
-          {pushOk && <div className="cx-methods" role="tablist">
-            <button type="button" role="tab" aria-selected={pane === "mm"} className={`cx-method ${pane === "mm" ? "on" : ""}`} onClick={() => setPane("mm")}>
+          {methods && (pushOk || bank || cashOk) && <div className={`cx-methods${cashOk ? " with-cash" : ""}`} role="tablist">
+            {pushOk && <button type="button" role="tab" aria-selected={pane === "mm"} className={`cx-method ${pane === "mm" ? "on" : ""}`} onClick={() => setPane("mm")}>
               <span className="cx-m-ic"><I n="phone" size={26} /></span>
               <span className="cx-m-t"><b>{t("cx_pay_mm")}</b><small>{t("cx_pay_mm_sub")}</small></span>
               <span className="cx-radio"><I n="check" size={12} /></span>
@@ -378,7 +461,7 @@ export default function PayCard({ customer, fee, walletBalance, methods, onPaid,
                   </span>
                 ))}
               </span>
-            </button>
+            </button>}
 
             {methods && (
               <button type="button" role="tab" aria-selected={pane === "qr"} aria-disabled={!qrOk} className={`cx-method ${pane === "qr" && qrOk ? "on" : ""}`} onClick={() => qrOk && setPane("qr")}>
@@ -399,12 +482,21 @@ export default function PayCard({ customer, fee, walletBalance, methods, onPaid,
                 </span>
               </button>
             )}
+
+            {cashOk && (
+              <button type="button" role="tab" aria-selected={pane === "cash"} className={`cx-method ${pane === "cash" ? "on" : ""}`} onClick={() => setPane("cash")}>
+                <span className="cx-m-ic"><I n="cash" size={26} /></span>
+                <span className="cx-m-t"><b>{t("pay_method_cash_agent")}</b><small>{t("cx_pay_cash_sub")}</small></span>
+                <span className="cx-radio"><I n="check" size={12} /></span>
+              </button>
+            )}
           </div>}
 
           {pushOk && pane === "mm" && <PushPane customer={customer} fee={fee} walletBalance={walletBalance} onPaid={onPaid} onToast={onToast} />}
           {pushOk && pane === "qr" && qrOk && <QrPane customer={customer} fee={fee} onPaid={onPaid} />}
-          {(pane === "bank" || !pushOk) && bank && <BankPane customer={customer} fee={fee} bank={bank} receipts={receipts} reloadReceipts={reloadReceipts} walletBalance={walletBalance} onPaid={onPaid} onToast={onToast} />}
-          {methods && !pushOk && !bank && <p className="cx-msg bad">{t("cx_pay_none")}</p>}
+          {pane === "bank" && bank && <BankPane customer={customer} fee={fee} bank={bank} receipts={receipts} reloadReceipts={reloadReceipts} walletBalance={walletBalance} onPaid={onPaid} onToast={onToast} />}
+          {pane === "cash" && cashOk && <CashPane customer={customer} fee={fee} onPaid={onPaid} onToast={onToast} />}
+          {methods && !pushOk && !bank && !cashOk && <p className="cx-msg bad">{t("cx_pay_none")}</p>}
         </>
       )}
     </section>

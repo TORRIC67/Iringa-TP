@@ -34,6 +34,12 @@ class Settings(BaseSettings):
     APP_NAME: str = "Taka Pay"
     SHOW_NAME_BESIDE_LOGO: bool = True  # set false when the logo image already contains the name
 
+    # ---- customer support ("Huduma kwa Wateja") ----
+    # Shown on the customer dashboard. WhatsApp is derived from it (0... -> 255...) unless
+    # SUPPORT_WHATSAPP is set explicitly. Set these in .env / Render; no code change needed.
+    SUPPORT_PHONE: str = "0746293922"
+    SUPPORT_WHATSAPP: str = ""  # e.g. 255746293922; empty = derive from SUPPORT_PHONE
+
     # A customer only sees their payments from the last N months (a rolling window).
     # Older rows stay in the database for admins and reports; they are just not shown to the customer.
     CUSTOMER_HISTORY_MONTHS: int = 12

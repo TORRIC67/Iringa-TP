@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import Layout from "../components/Layout.jsx";
+import LightModal from "../components/LightModal.jsx";
 import OtpVerify from "../components/OtpVerify.jsx";
 import { get, post } from "../api/client";
 import { useI18n } from "../useI18n";
@@ -9,16 +10,27 @@ export default function Agent() {
   const [wards, setWards] = useState([]);
   const [customers, setCustomers] = useState([]);
   const [cash, setCash] = useState(null); // my cash ledger: collected / owed / remitted
+  const [claims, setClaims] = useState([]); // resident cash claims waiting for my confirmation
+  const [announceOptions, setAnnounceOptions] = useState(null);
   const [error, setError] = useState("");
   const [form, setForm] = useState({ full_name: "", phone: "", password: "", ward: "", address: "", latitude: "", longitude: "" });
   const [note, setNote] = useState(null);
   const [busy, setBusy] = useState(false);
   const [cashBusy, setCashBusy] = useState(null); // customer id whose cash is being recorded
+  const [claimBusy, setClaimBusy] = useState(null); // claim id being confirmed/rejected
   const [verify, setVerify] = useState(null); // {phone, otp_sent, otp_error, name} while the OTP is pending
+  const [announceOpen, setAnnounceOpen] = useState(false);
+  const [announceForm, setAnnounceForm] = useState({ message: "", ward: "" });
+  const [announceBusy, setAnnounceBusy] = useState(false);
+  const [announceNote, setAnnounceNote] = useState(null);
 
   const load = useCallback(async () => {
     try {
-      const [w, c, s] = await Promise.all([get("/agent/my-wards"), get("/agent/customers"), get("/agent/cash-summary")]);
+      const [w, c, s] = await Promise.all([
+        get("/agent/my-wards"),
+        get("/agent/customers"),
+        get("/agent/cash-summary"),
+      ]);
       setWards(w.wards);
       setCustomers(c);
       setCash(s);
@@ -26,6 +38,13 @@ export default function Agent() {
     } catch (e) {
       setError(e.message);
     }
+    // The new extras must never stop the main dashboard from loading.
+    const [cl, ao] = await Promise.allSettled([
+      get("/agent/cash-claims"),
+      get("/announcements/options"),
+    ]);
+    setClaims(cl.status === "fulfilled" ? cl.value : []);
+    setAnnounceOptions(ao.status === "fulfilled" ? ao.value : null);
   }, []);
   useEffect(() => { load(); }, [load]);
 
@@ -77,12 +96,71 @@ export default function Agent() {
     }
   }
 
+  function openAnnounce() {
+    setAnnounceNote(null);
+    setAnnounceForm({ message: "", ward: "" });
+    setAnnounceOpen(true);
+  }
+
+  async function sendAnnouncement(e) {
+    e.preventDefault();
+    setAnnounceBusy(true);
+    setAnnounceNote(null);
+    try {
+      await post("/announcements", { message: announceForm.message, ward: announceForm.ward || null });
+      setAnnounceOpen(false);
+      setAnnounceForm({ message: "", ward: "" });
+      setNote({ ok: true, text: t("announcement_sent") });
+    } catch (err) {
+      setAnnounceNote({ ok: false, text: err.message });
+    } finally {
+      setAnnounceBusy(false);
+    }
+  }
+
+  async function confirmClaim(cl) {
+    if (!window.confirm(t("agent_claim_confirm_ask", { name: cl.customer_name, amount: tzs(cl.amount) }))) return;
+    setClaimBusy(cl.id);
+    setNote(null);
+    try {
+      await post(`/agent/cash-claims/${cl.id}/confirm`, {});
+      setNote({ ok: true, text: t("agent_claim_confirmed_notice", { name: cl.customer_name, amount: tzs(cl.amount) }) });
+      await load();
+    } catch (e) {
+      setNote({ ok: false, text: e.message });
+    } finally {
+      setClaimBusy(null);
+    }
+  }
+
+  async function rejectClaim(cl) {
+    if (!window.confirm(t("agent_claim_reject_ask", { name: cl.customer_name, amount: tzs(cl.amount) }))) return;
+    setClaimBusy(cl.id);
+    setNote(null);
+    try {
+      await post(`/agent/cash-claims/${cl.id}/reject`, {});
+      setNote({ ok: true, text: t("agent_claim_rejected_notice", { name: cl.customer_name }) });
+      await load();
+    } catch (e) {
+      setNote({ ok: false, text: e.message });
+    } finally {
+      setClaimBusy(null);
+    }
+  }
+
   return (
     <Layout>
       <div className="card">
-        <h2>{t("agent_dashboard_title")}</h2>
-        <p className="muted">{t("agent_wards_label")}: <b>{wards.join(", ") || "-"}</b></p>
-        <p className="muted">{t("agent_hint")}</p>
+        <div className="announce-card-head">
+          <div>
+            <h2>{t("agent_dashboard_title")}</h2>
+            <p className="muted">{t("agent_wards_label")}: <b>{wards.join(", ") || "-"}</b></p>
+            <p className="muted">{t("agent_hint")}</p>
+          </div>
+          <button type="button" className="btn announce-btn" onClick={openAnnounce} disabled={wards.length === 0}>
+            {t("announce_open_btn")}
+          </button>
+        </div>
       </div>
 
       {error && <p className="err">{error}</p>}
@@ -99,6 +177,42 @@ export default function Agent() {
           <p className="muted" style={{ margin: 0 }}>{t("agent_cash_hint")}</p>
         </div>
       )}
+
+      <div className="card">
+        <h3>{t("agent_claims_title")}</h3>
+        <p className="muted" style={{ marginTop: -6 }}>{t("agent_claims_hint")}</p>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>{t("th_customer")}</th><th>{t("th_period")}</th><th>{t("th_amount")}</th>
+                <th>{t("th_date")}</th><th>{t("th_actions")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {claims.map((cl) => (
+                <tr key={cl.id}>
+                  <td>{cl.customer_name}<br /><small className="muted">{cl.phone} · {cl.ward}</small></td>
+                  <td>{cl.billing_period}</td>
+                  <td>TZS {tzs(cl.amount)}</td>
+                  <td>{new Date(cl.created_at).toLocaleString()}</td>
+                  <td>
+                    <div className="claim-actions">
+                      <button className="btn" disabled={claimBusy !== null} onClick={() => confirmClaim(cl)}>
+                        {claimBusy === cl.id ? t("saving") : t("agent_claim_confirm_btn")}
+                      </button>
+                      <button className="btn ghost" style={{ color: "var(--red)", borderColor: "var(--red)" }} disabled={claimBusy !== null} onClick={() => rejectClaim(cl)}>
+                        {t("agent_claim_reject_btn")}
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+              {claims.length === 0 && <tr><td colSpan={5} className="muted">{t("agent_claims_empty")}</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </div>
 
       {verify && (
         <div className="card form">
@@ -169,6 +283,37 @@ export default function Agent() {
           </tbody>
         </table>
       </div>
+
+      {announceOpen && (
+        <LightModal title={t("announcement_title")} onClose={() => setAnnounceOpen(false)}>
+          <form className="form" onSubmit={sendAnnouncement}>
+            <p className="muted" style={{ margin: 0 }}>{t("announcement_agent_hint")}</p>
+            <label>{t("announcement_target_label")}
+              <select value={announceForm.ward} onChange={(e) => setAnnounceForm((f) => ({ ...f, ward: e.target.value }))}>
+                <option value="">{t("announcement_target_all_agent")}</option>
+                {(announceOptions?.wards || []).map((w) => <option key={w} value={w}>{w}</option>)}
+              </select>
+            </label>
+            <label>{t("announcement_message_label")}
+              <textarea
+                rows={4}
+                value={announceForm.message}
+                onChange={(e) => setAnnounceForm((f) => ({ ...f, message: e.target.value }))}
+                maxLength={1000}
+                placeholder={t("announcement_message_label")}
+                required
+              />
+            </label>
+            {announceNote && <p className={announceNote.ok ? "ok" : "err"}>{announceNote.text}</p>}
+            <div className="row" style={{ margin: 0 }}>
+              <button className="btn" disabled={announceBusy || !announceForm.message.trim()}>
+                {announceBusy ? t("saving") : t("announcement_send_btn")}
+              </button>
+              <button type="button" className="btn ghost" onClick={() => setAnnounceOpen(false)}>{t("cancel")}</button>
+            </div>
+          </form>
+        </LightModal>
+      )}
     </Layout>
   );
 }
