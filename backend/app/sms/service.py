@@ -75,6 +75,38 @@ def reminder_message(full_name: str, period: str, fee_tzs: int, is_institution: 
     return _render(settings.BILLING_REMINDER_TEMPLATE, DEFAULT_REMINDER_TEMPLATE, _sms_values(full_name, period, fee_tzs, is_institution))
 
 
+def _send_and_log(db: Session, provider: SmsProvider, customer: Customer, phone: str, message: str, period: str, kind: str):
+    """Send one SMS and write its SmsLog row. Never raises: the provider already returns a result."""
+    result = provider.send(phone, message)
+    db.add(
+        SmsLog(
+            customer_id=customer.id,
+            period=period,
+            kind=kind,
+            phone=phone,
+            message=message,
+            status="ok" if result.ok else "failed",
+            error=result.error,
+            provider_ref=result.provider_ref,
+        )
+    )
+    return result
+
+
+def _send_to_customer_and_caretaker(
+    db: Session, provider: SmsProvider, customer: Customer, message: str, period: str, kind: str,
+):
+    """Send the message to the customer, and mirror the SAME message to the caretaker when one is
+    on file (and it is a different number). Each recipient gets its own SmsLog row, so an admin can
+    see exactly what went to whom. Returns (customer_result, caretaker_result_or_None)."""
+    result = _send_and_log(db, provider, customer, customer.phone, message, period, kind)
+    caretaker_result = None
+    caretaker_phone = (customer.caretaker_phone or "").strip()
+    if caretaker_phone and caretaker_phone != customer.phone:
+        caretaker_result = _send_and_log(db, provider, customer, caretaker_phone, message, period, kind)
+    return result, caretaker_result
+
+
 def send_billing_sms(db: Session, provider: SmsProvider, customers: List[Customer], period: str, force: bool = False) -> dict:
     """Send the billing SMS to each customer who has not paid for `period`.
     - Already paid this period      -> skipped
@@ -102,24 +134,16 @@ def send_billing_sms(db: Session, provider: SmsProvider, customers: List[Custome
             continue
 
         message = billing_message(c.full_name, period, c.effective_fee_tzs, c.category == "institution")
-        result = provider.send(c.phone, message)
-        db.add(
-            SmsLog(
-                customer_id=c.id,
-                period=period,
-                phone=c.phone,
-                message=message,
-                status="ok" if result.ok else "failed",
-                error=result.error,
-                provider_ref=result.provider_ref,
-            )
-        )
+        result, caretaker_result = _send_to_customer_and_caretaker(db, provider, c, message, period, "billing")
         if result.ok:
             c.payment_status = PaymentStatus.BILLED
             out["sent"] += 1
         else:
             out["failed"] += 1
-        out["details"].append({"customer_id": c.id, "name": c.full_name, "ok": result.ok, "error": result.error})
+        out["details"].append({
+            "customer_id": c.id, "name": c.full_name, "ok": result.ok, "error": result.error,
+            "caretaker_ok": caretaker_result.ok if caretaker_result is not None else None,
+        })
 
     db.commit()
     return out
@@ -153,20 +177,17 @@ def send_reminder_sms(db: Session, provider: SmsProvider, customers: List[Custom
             c.payment_status = PaymentStatus.REGISTERED
 
         message = reminder_message(c.full_name, period, c.effective_fee_tzs, c.category == "institution")
-        result = provider.send(c.phone, message)
-        db.add(
-            SmsLog(
-                customer_id=c.id, period=period, kind="reminder", phone=c.phone, message=message,
-                status="ok" if result.ok else "failed", error=result.error, provider_ref=result.provider_ref,
-            )
-        )
+        result, caretaker_result = _send_to_customer_and_caretaker(db, provider, c, message, period, "reminder")
         if result.ok:
             if c.payment_status == PaymentStatus.REGISTERED:
                 c.payment_status = PaymentStatus.BILLED
             out["sent"] += 1
         else:
             out["failed"] += 1
-        out["details"].append({"customer_id": c.id, "name": c.full_name, "ok": result.ok, "error": result.error})
+        out["details"].append({
+            "customer_id": c.id, "name": c.full_name, "ok": result.ok, "error": result.error,
+            "caretaker_ok": caretaker_result.ok if caretaker_result is not None else None,
+        })
 
     db.commit()
     return out

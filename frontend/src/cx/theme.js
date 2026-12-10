@@ -17,9 +17,10 @@ export function useTheme() {
 }
 
 // The page behind the full-screen themed area must match it, or overscroll flashes the old colour.
-export function useBodyBackground(theme) {
+// `override` lets a single screen force an exact background colour (e.g. the customer login).
+export function useBodyBackground(theme, override) {
   useEffect(() => {
-    const color = theme === "dark" ? "#020617" : "#EEF3F9";
+    const color = override || (theme === "dark" ? "#020617" : "#EEF3F9");
     const prev = document.body.style.background;
     document.body.style.background = color;
     // the browser / installed-app status bar colour
@@ -35,5 +36,5 @@ export function useBodyBackground(theme) {
       document.body.style.background = prev;
       if (prevMeta) meta.setAttribute("content", prevMeta);
     };
-  }, [theme]);
+  }, [theme, override]);
 }

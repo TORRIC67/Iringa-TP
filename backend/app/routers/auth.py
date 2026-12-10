@@ -1,4 +1,8 @@
-"""Login, self-registration (residents), password self-service, and 'who am I'."""
+"""Login, password self-service, and 'who am I'.
+
+Customer (resident) accounts are no longer self-registered here: only an admin or a field
+agent can create them (POST /admin/customers or POST /agent/customers). The old public
+/auth/register endpoint is kept only to answer a clear 403 for anyone still calling it."""
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy import select
@@ -7,18 +11,15 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_current_user, get_db
 from app.core.config import settings
 from app.core.phone import normalize_phone
-from app.core.ratelimit import client_ip, forgot_per_ip, login_failures, resend_per_ip, signup_per_ip
+from app.core.ratelimit import client_ip, forgot_per_ip, login_failures, resend_per_ip
 from app.core.security import create_access_token, hash_password, verify_password
 from app.models.customer import Customer
-from app.models.provider import ServiceProvider
 from app.models.user import Role, User
 from app.schemas import (
-    ChangePasswordRequest, CustomerCreate, CustomerOut, ForgotPasswordRequest,
+    ChangePasswordRequest, CustomerOut, ForgotPasswordRequest,
     ResendOtpRequest, ResetPasswordRequest, TokenOut, VerifyPhoneRequest,
 )
-from app.services.customers import create_customer
 from app.services.otp import OtpError, WRONG_CODE, check_reset_code, send_reset_otp, send_signup_otp, verify_code
-from app.sms.service import get_sms_provider
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -44,20 +45,16 @@ def login(form: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get
     return {"access_token": create_access_token(user.id, user.role)}
 
 
-@router.post("/register", response_model=CustomerOut, status_code=201)
-def self_register(data: CustomerCreate, request: Request, db: Session = Depends(get_db)):
-    """Optional self-registration: a resident signs up on their own. Role is always 'resident'.
-    They must say which zone/provider they belong to (an admin-created customer instead
-    gets this automatically from the admin who registers them)."""
-    # Every signup costs an OTP SMS and this page is open to everyone, so cap it per visitor.
-    if not signup_per_ip.allow(client_ip(request)):
-        raise HTTPException(429, "Majaribio mengi sana. Jaribu tena baadaye. / Too many attempts. Try again later.")
-    if data.provider_id is None:
-        raise HTTPException(400, "provider_id is required")
-    provider = db.get(ServiceProvider, data.provider_id)
-    if provider is None or not provider.is_active:
-        raise HTTPException(404, "Service provider not found")
-    return create_customer(db, data, provider_id=provider.id, public=True)
+@router.post("/register", status_code=403)
+def self_register():
+    """Self-registration is closed. Residents/customers are registered by an admin or a field
+    agent, who record the house number and (optionally) the caretaker. This endpoint stays
+    here only so an old client or bookmark gets a clear, explicit 403 instead of a 404."""
+    raise HTTPException(
+        403,
+        "Kujisajili mwenyewe hakuruhusiwi. Omba usajili kwa msimamizi au wakala wako. / "
+        "Self-registration is not allowed. Please ask your admin or field agent to register you.",
+    )
 
 
 def _unverified_resident(db: Session, phone: str):

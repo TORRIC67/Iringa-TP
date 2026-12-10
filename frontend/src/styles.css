@@ -1,4 +1,4 @@
-:root { --green: #16a34a; --green-dark: #15803d; --green-soft: #dcfce7; --red: #dc2626; --amber: #d97706;
+:root { --green: #16a34a; --green-dark: #15803d; --green-soft:rgba(29, 143, 29, 0.98); --red: #dc2626; --amber: #d97706;
         --ink: #1f2937; --muted: #6b7280; --line: #e5e7eb; --bg: #f3f4f6; }
 * { box-sizing: border-box; }
 body { margin: 0; font-family: system-ui, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); }
@@ -106,7 +106,6 @@ input, select, textarea { padding: 8px 10px; border: 1px solid #d1d5db; border-r
   padding: 14px 24px; border-bottom: 1px solid #d1fae5;
   position: sticky; top: 0; z-index: 20;
 }
-.admin-topbar .who-name { font-size: 14px; color: var(--ink); margin-right: 4px; }
 .admin-content { flex: 1; width: 100%; max-width: 1300px; margin: 0 auto; padding: 24px; }
 .admin-sidebar-toggle, .admin-sidebar-close { display: none; background: none; border: 0; cursor: pointer; padding: 6px; }
 

@@ -4,7 +4,6 @@ import { useI18n } from "./useI18n";
 import Login from "./pages/Login.jsx";
 import ForgotPassword from "./pages/ForgotPassword.jsx";
 import ChangePassword from "./pages/ChangePassword.jsx";
-import SelfRegister from "./pages/SelfRegister.jsx";
 import Admin from "./pages/Admin.jsx";
 import Driver from "./pages/Driver.jsx";
 import Agent from "./pages/Agent.jsx";
@@ -26,7 +25,6 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
-      <Route path="/register" element={<SelfRegister />} />
       <Route path="/change-password" element={<Protected role={["admin", "super_admin", "resident", "driver", "agent"]}><ChangePassword /></Protected>} />
       <Route path="/admin" element={<Protected role={["admin", "super_admin"]}><Admin /></Protected>} />
       <Route path="/driver" element={<Protected role="driver"><Driver /></Protected>} />

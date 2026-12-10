@@ -1,6 +1,5 @@
-# DATABASE: Render's free Postgres is DELETED 30 days after you create it, so it is not used here.
-# Create a free database on Neon (neon.com) instead and paste its connection string as DATABASE_URL below.
-# Step-by-step guide: DEPLOY-FREE.md
+# DATABASE: Supabase Postgres. Paste the Supabase connection string in the Render dashboard
+# as SUPABASE_DB_URL (never commit it). The API keeps using SQLAlchemy/psycopg.
 services:
   # ---- Backend (FastAPI) ----
   - type: web
@@ -11,8 +10,14 @@ services:
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
     envVars:
-      - key: DATABASE_URL
-        sync: false   # paste the Neon connection string in the Render dashboard (never commit it)
+      - key: SUPABASE_DB_URL
+        sync: false   # paste the Supabase Postgres connection string here (never commit it)
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
       - key: SECRET_KEY
         generateValue: true
       - key: CORS_ORIGINS

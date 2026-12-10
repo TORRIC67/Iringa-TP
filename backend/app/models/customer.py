@@ -28,6 +28,14 @@ class Customer(Base):
     phone: Mapped[str] = mapped_column(String(20))  # number that receives SMS / pays (can differ from login later)
     ward: Mapped[str] = mapped_column(String(80), index=True)
     address: Mapped[Optional[str]] = mapped_column(String(255))
+    # The physical house this household lives in. Required for new registrations; the
+    # startup migration backfills older rows so the unique index can be enforced safely.
+    house_number: Mapped[str] = mapped_column(String(50), unique=True, index=True)
+    # Optional caretaker: when set, SMS notifications are mirrored to this number too.
+    caretaker_name: Mapped[Optional[str]] = mapped_column(String(120))
+    caretaker_phone: Mapped[Optional[str]] = mapped_column(String(20))
+    # Which admin/agent registered this household (NULL for rows from before this feature).
+    registered_by: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
     latitude: Mapped[float]   # used by map display + route optimization
     longitude: Mapped[float]
     provider_id: Mapped[Optional[int]] = mapped_column(ForeignKey("providers.id"), nullable=True, index=True)
@@ -42,7 +50,9 @@ class Customer(Base):
     wallet_balance_tzs: Mapped[int] = mapped_column(default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
-    user: Mapped[User] = relationship()
+    # foreign_keys is required because customers now has two FKs to users
+    # (user_id = the resident's login, registered_by = the admin/agent who added them).
+    user: Mapped[User] = relationship(foreign_keys=[user_id])
 
     @property
     def full_name(self) -> str:

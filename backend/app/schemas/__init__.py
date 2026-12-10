@@ -21,6 +21,11 @@ class CustomerCreate(_WithPhone):
     password: str = Field(min_length=8, max_length=72)  # bcrypt only reads the first 72 bytes
     ward: str = Field(min_length=1, max_length=80)
     address: Optional[str] = Field(default=None, max_length=255)
+    # The physical house number. Required for every new household, and unique across the zone/system.
+    house_number: str = Field(min_length=1, max_length=50)
+    # Optional caretaker for the house. If set, the caretaker receives the same billing/reminder SMS.
+    caretaker_name: Optional[str] = Field(default=None, max_length=120)
+    caretaker_phone: Optional[str] = None
     latitude: float = Field(ge=-90, le=90)
     longitude: float = Field(ge=-180, le=180)
     # Ignored for a regular admin (their own zone is used automatically).
@@ -28,6 +33,19 @@ class CustomerCreate(_WithPhone):
     provider_id: Optional[int] = None
     category: str = "residential"  # "residential" | "institution"
     monthly_fee_tzs: Optional[int] = Field(default=None, gt=0)  # custom fee; blank = zone's standard fee
+
+    @field_validator("house_number")
+    @classmethod
+    def _clean_house_number(cls, v: str) -> str:
+        v = (v or "").strip()
+        if not v:
+            raise ValueError("House number is required")
+        return v
+
+    @field_validator("caretaker_phone")
+    @classmethod
+    def _clean_caretaker_phone(cls, v: Optional[str]) -> Optional[str]:
+        return validate_tz_mobile(v) if v else None
 
 
 class CustomerUpdate(BaseModel):
@@ -37,6 +55,9 @@ class CustomerUpdate(BaseModel):
     phone: Optional[str] = None
     ward: Optional[str] = Field(default=None, min_length=1, max_length=80)
     address: Optional[str] = Field(default=None, max_length=255)
+    house_number: Optional[str] = Field(default=None, min_length=1, max_length=50)
+    caretaker_name: Optional[str] = Field(default=None, max_length=120)
+    caretaker_phone: Optional[str] = None
     latitude: Optional[float] = Field(default=None, ge=-90, le=90)
     longitude: Optional[float] = Field(default=None, ge=-180, le=180)
     category: Optional[str] = None
@@ -47,6 +68,21 @@ class CustomerUpdate(BaseModel):
     @classmethod
     def _clean_phone(cls, v):
         return validate_tz_mobile(v) if v else v
+
+    @field_validator("house_number")
+    @classmethod
+    def _clean_house_number(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return v
+        v = v.strip()
+        if not v:
+            raise ValueError("House number cannot be empty")
+        return v
+
+    @field_validator("caretaker_phone")
+    @classmethod
+    def _clean_caretaker_phone(cls, v: Optional[str]) -> Optional[str]:
+        return validate_tz_mobile(v) if v else None
 
 
 class DriverCreate(_WithPhone):
@@ -244,6 +280,10 @@ class CustomerOut(BaseModel):
     phone: str
     ward: str
     address: Optional[str]
+    house_number: Optional[str] = None
+    caretaker_name: Optional[str] = None
+    caretaker_phone: Optional[str] = None
+    registered_by: Optional[int] = None
     latitude: float
     longitude: float
     payment_status: str

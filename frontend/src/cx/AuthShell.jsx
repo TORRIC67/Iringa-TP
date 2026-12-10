@@ -7,15 +7,15 @@ import { Brand, LangPills } from "./Shell.jsx";
 import { useBodyBackground, useTheme } from "./theme.js";
 import "./cx.css";
 
-export default function AuthShell({ title, subtitle, wide = false, solo = false, children, footer }) {
+export default function AuthShell({ title, subtitle, wide = false, solo = false, children, footer, background }) {
   const { t } = useI18n();
   const { theme, toggle } = useTheme();
-  useBodyBackground(theme);
+  useBodyBackground(theme, background);
 
   return (
-    <div className="cx" data-theme={theme}>
+    <div className="cx" data-theme={theme} style={background ? { background } : undefined}>
       <Sprite />
-      <div className="cx-bg"><i className="o1" /><i className="o2" /><i className="o3" /></div>
+      {!background && <div className="cx-bg"><i className="o1" /><i className="o2" /><i className="o3" /></div>}
       <div className="cx-auth">
         <header className="cx-auth-top">
           <div className="cx-mbrand" style={{ display: "flex" }}><Brand /></div>

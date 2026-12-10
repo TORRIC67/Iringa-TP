@@ -48,7 +48,7 @@ def register_my_customer(data: CustomerCreate, user: User = Depends(require_role
     wards = _my_wards(db, user)
     if data.ward not in wards:
         raise HTTPException(400, "You can only register customers in a street assigned to you")
-    return create_customer(db, data, provider_id=user.provider_id)
+    return create_customer(db, data, provider_id=user.provider_id, registered_by=user.id)
 
 
 @router.get("/cash-summary")

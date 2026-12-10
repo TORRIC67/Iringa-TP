@@ -6,6 +6,10 @@ import AuthShell from "../cx/AuthShell.jsx";
 import CxOtp from "../cx/CxOtp.jsx";
 import { Field, PasswordField } from "../cx/Fields.jsx";
 import { I } from "../cx/Icon.jsx";
+import { SupportModal } from "../cx/SupportCard.jsx";
+
+// The customer login uses this exact background (per design spec).
+const LOGIN_BACKGROUND = "#EDF2E4";
 
 export default function Login() {
   const { user, login } = useAuth();
@@ -15,6 +19,7 @@ export default function Login() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [needOtp, setNeedOtp] = useState(false); // right password, but the phone was never verified
+  const [showSupport, setShowSupport] = useState(false); // "not registered yet?" inquiry modal
 
   if (user) return <Navigate to={homeFor(user.role)} replace />; // already logged in
 
@@ -34,7 +39,7 @@ export default function Login() {
 
   if (needOtp) {
     return (
-      <AuthShell title={t("otp_title")} subtitle={t("login_unverified_hint")}>
+      <AuthShell title={t("otp_title")} subtitle={t("login_unverified_hint")} background={LOGIN_BACKGROUND}>
         <CxOtp
           phone={phone}
           onVerified={async () => {
@@ -51,7 +56,20 @@ export default function Login() {
     <AuthShell
       title={t("cx_login_title")}
       subtitle={t("cx_login_sub")}
-      footer={<span>{t("no_account")} <Link to="/register">{t("register_here")}</Link></span>}
+      background={LOGIN_BACKGROUND}
+      footer={
+        <span>
+          {t("login_not_registered")}{" "}
+          <button
+            type="button"
+            className="cx-linkbtn"
+            style={{ margin: 0, font: "inherit", fontWeight: 500 }}
+            onClick={() => setShowSupport(true)}
+          >
+            {t("login_request_registration")}
+          </button>
+        </span>
+      }
     >
       <form onSubmit={submit}>
         <Field label={t("phone_label")} icon="phone" type="tel" inputMode="tel" autoComplete="username" placeholder="0754 123 406" value={phone} onChange={setPhone} required autoFocus />
@@ -64,6 +82,7 @@ export default function Login() {
           {busy ? <><span className="cx-spin" />{t("logging_in")}</> : <>{t("login_button")}<span className="arr"><I n="arrow" size={17} style={{ strokeWidth: 2.4 }} /></span></>}
         </button>
       </form>
+      {showSupport && <SupportModal onClose={() => setShowSupport(false)} />}
     </AuthShell>
   );
 }

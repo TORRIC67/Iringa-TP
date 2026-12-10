@@ -8,7 +8,7 @@ import { BrandMark } from "../brand.jsx";
 
 // items: [{ id, label, icon: <Component/>, onClick, active }]
 export default function AdminLayout({ items, children }) {
-  const { user, logout } = useAuth();
+  const { logout } = useAuth();
   const { t } = useI18n();
   const [open, setOpen] = useState(false); // mobile sidebar drawer
 
@@ -49,7 +49,6 @@ export default function AdminLayout({ items, children }) {
           </button>
           <div className="grow" />
           <LanguageSwitcher />
-          <span className="who-name">{user?.full_name}</span>
         </header>
         <main className="admin-content">{children}</main>
       </div>

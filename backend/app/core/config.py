@@ -8,6 +8,14 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     DATABASE_URL: str = "sqlite:///./smarttaka.db"
+    # ---- Supabase (Postgres) ----
+    # The API keeps using SQLAlchemy; SUPABASE_DB_URL is the Supabase connection string
+    # (Dashboard -> Project Settings -> Database -> Connection string). When it is set it
+    # takes priority over DATABASE_URL above, so a Supabase deployment needs no code change.
+    SUPABASE_URL: str = ""
+    SUPABASE_ANON_KEY: str = ""
+    SUPABASE_SERVICE_ROLE_KEY: str = ""  # server-side only; bypasses RLS. Never expose it to the frontend.
+    SUPABASE_DB_URL: str = ""
     SECRET_KEY: str  # required: the app will not start without it
     ACCESS_TOKEN_MINUTES: int = 60 * 8
     CORS_ORIGINS: List[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]  # your React dev server

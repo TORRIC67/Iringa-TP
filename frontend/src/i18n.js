@@ -31,6 +31,8 @@ const dict = {
   logging_in: { sw: "Inaingia...", en: "Logging in...", fr: "Connexion..." },
   no_account: { sw: "Huna akaunti?", en: "Don't have an account?", fr: "Vous n'avez pas de compte ?" },
   register_here: { sw: "Jisajili hapa", en: "Register here", fr: "Inscrivez-vous ici" },
+  login_not_registered: { sw: "Hujasajiliwa?", en: "Not registered yet?", fr: "Pas encore inscrit ?" },
+  login_request_registration: { sw: "Omba Usajili", en: "Request registration", fr: "Demander l'inscription" },
   back_to_login: { sw: "Rudi kwenye login", en: "Back to login", fr: "Retour à la connexion" },
 
   register_resident_title: { sw: "Jisajili kama mkazi", en: "Register as a resident", fr: "S'inscrire comme résident" },
@@ -72,6 +74,23 @@ const dict = {
   },
   field_ward: { sw: "Kata / Mtaa (ward)", en: "Ward / neighborhood", fr: "Quartier" },
   field_address: { sw: "Maelezo ya makazi (hiari)", en: "Address details (optional)", fr: "Détails de l'adresse (facultatif)" },
+  field_house_number: { sw: "Namba ya nyumba", en: "House number", fr: "Numéro de maison" },
+  field_house_number_hint: {
+    sw: "Namba inayotambulisha nyumba hii, mfano K-12 au 45B.",
+    en: "The number that identifies this house, e.g. K-12 or 45B.",
+    fr: "Le numéro qui identifie cette maison, ex. K-12 ou 45B.",
+  },
+  field_caretaker_name: {
+    sw: "Jina la mtunzaji wa nyumba (hiari)", en: "Caretaker name (optional)", fr: "Nom du gardien (facultatif)",
+  },
+  field_caretaker_phone: {
+    sw: "Namba ya mtunzaji (hiari)", en: "Caretaker phone (optional)", fr: "Téléphone du gardien (facultatif)",
+  },
+  field_caretaker_hint: {
+    sw: "Mtunzaji atapokea pia SMS za bili na kumbusho kwa nyumba hii.",
+    en: "The caretaker will also receive this house's billing and reminder SMS.",
+    fr: "Le gardien recevra également les SMS de facturation et de rappel de cette maison.",
+  },
   field_latitude: { sw: "Latitude", en: "Latitude", fr: "Latitude" },
   field_longitude: { sw: "Longitude", en: "Longitude", fr: "Longitude" },
   field_driver_full_name: {

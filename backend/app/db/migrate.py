@@ -34,6 +34,11 @@ NEW_COLUMNS = [
     ("payments", "purpose", "VARCHAR(20) NOT NULL DEFAULT 'monthly_bill'"),
     ("customers", "category", "VARCHAR(20) NOT NULL DEFAULT 'residential'"),
     ("customers", "monthly_fee_tzs", "INTEGER"),  # NULL = standard fee for the zone
+    # House registration: physical house number + optional caretaker + who registered it.
+    ("customers", "house_number", "VARCHAR(50)"),
+    ("customers", "caretaker_name", "VARCHAR(120)"),
+    ("customers", "caretaker_phone", "VARCHAR(20)"),
+    ("customers", "registered_by", "INTEGER"),
     # Existing customers are grandfathered in as verified; only NEW signups go through OTP.
     ("users", "phone_verified", "BOOLEAN NOT NULL DEFAULT TRUE"),
     ("payments", "method", "VARCHAR(10) NOT NULL DEFAULT 'push'"),
@@ -54,6 +59,20 @@ def ensure_columns(engine: Engine) -> None:
         with engine.begin() as conn:
             conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {definition}"))
         log.warning("Migration: added column %s.%s", table, column)
+
+    # House numbers are unique and required for new registrations. Older rows did not have
+    # one, so give each a stable placeholder before creating the unique index / NOT NULL rule.
+    fresh = inspect(engine)
+    if fresh.has_table("customers") and "house_number" in {c["name"] for c in fresh.get_columns("customers")}:
+        with engine.begin() as conn:
+            result = conn.execute(
+                text("UPDATE customers SET house_number = 'LEGACY-' || id WHERE house_number IS NULL OR house_number = ''")
+            )
+            conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_customers_house_number ON customers (house_number)"))
+            if engine.dialect.name == "postgresql":
+                conn.execute(text("ALTER TABLE customers ALTER COLUMN house_number SET NOT NULL"))
+        if result.rowcount:
+            log.warning("Migration: backfilled customers.house_number for %s existing rows", result.rowcount)
 
 
 def ensure_super_admin(db: Session) -> None:

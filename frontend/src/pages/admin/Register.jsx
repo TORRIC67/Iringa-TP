@@ -4,8 +4,8 @@ import { post } from "../../api/client";
 import { useI18n } from "../../useI18n";
 
 // The admin registers customers, drivers (with their truck) and bins.
-// category/monthly_fee_tzs are admin-only, so they're added here - not in the shared
-// customerFields list, which SelfRegister.jsx (residents signing themselves up) also uses.
+// category/monthly_fee_tzs are admin-only, so they're added here on top of the shared
+// customerFields list (house number + optional caretaker live in that shared list).
 const adminCustomerFields = [
   ...customerFields,
   {

@@ -15,7 +15,10 @@ export default function Agent() {
   const [claims, setClaims] = useState([]); // resident cash claims waiting for my confirmation
   const [announceOptions, setAnnounceOptions] = useState(null);
   const [error, setError] = useState("");
-  const [form, setForm] = useState({ full_name: "", phone: "", password: "", ward: "", address: "", latitude: "", longitude: "" });
+  const [form, setForm] = useState({
+    full_name: "", phone: "", password: "", ward: "", address: "",
+    house_number: "", caretaker_name: "", caretaker_phone: "", latitude: "", longitude: "",
+  });
   const [note, setNote] = useState(null);
   const [busy, setBusy] = useState(false);
   const [cashBusy, setCashBusy] = useState(null); // customer id whose cash is being recorded
@@ -243,7 +246,10 @@ export default function Agent() {
                 otpError={verify.otp_error}
                 onVerified={() => {
                   setNote({ ok: true, text: t("agent_register_success", { name: verify.name }) });
-                  setForm({ full_name: "", phone: "", password: "", ward: wards[0] || "", address: "", latitude: "", longitude: "" });
+                  setForm({
+                    full_name: "", phone: "", password: "", ward: wards[0] || "", address: "",
+                    house_number: "", caretaker_name: "", caretaker_phone: "", latitude: "", longitude: "",
+                  });
                   setVerify(null);
                   load();
                 }}
@@ -264,6 +270,9 @@ export default function Agent() {
                 </select>
               </label>
               <label>{t("field_address")}<input value={form.address} onChange={(e) => set("address", e.target.value)} /></label>
+              <label>{t("field_house_number")}<input placeholder="K-12 / 45B" value={form.house_number} onChange={(e) => set("house_number", e.target.value)} required /></label>
+              <label>{t("field_caretaker_name")}<input value={form.caretaker_name} onChange={(e) => set("caretaker_name", e.target.value)} /></label>
+              <label>{t("field_caretaker_phone")}<input type="tel" placeholder="0754123406" value={form.caretaker_phone} onChange={(e) => set("caretaker_phone", e.target.value)} /></label>
               <label>{t("field_latitude")}<input type="number" step="any" value={form.latitude} onChange={(e) => set("latitude", e.target.value)} required /></label>
               <label>{t("field_longitude")}<input type="number" step="any" value={form.longitude} onChange={(e) => set("longitude", e.target.value)} required /></label>
             </div>
