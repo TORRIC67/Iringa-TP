@@ -1,5 +1,5 @@
 -- =============================================================================
--- TakaPay: house registration fields + Supabase RLS
+-- Iringa TP: house registration fields + Supabase RLS
 --
 -- The app keeps its existing SQLAlchemy schema. In this project the "profiles"
 -- and "houses" concepts map to the EXISTING tables:

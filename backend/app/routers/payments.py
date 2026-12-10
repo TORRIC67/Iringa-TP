@@ -195,7 +195,7 @@ def wallet_topup(
     user=Depends(get_current_user),
     provider: PaymentProvider = Depends(get_provider),
 ):
-    """Sends a USSD push for the customer to add money to their Taka Pay wallet."""
+    """Sends a USSD push for the customer to add money to their Iringa TP wallet."""
     _ensure_push_enabled()
     customer = db.get(Customer, body.customer_id)
     if customer is None:

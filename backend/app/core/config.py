@@ -39,7 +39,7 @@ class Settings(BaseSettings):
     # ---- branding: the ONE place the system name lives. Change it here (or APP_NAME in .env / Render)
     # and it changes everywhere: login page, headers, browser tab, SMS texts, PDFs, payment descriptions.
     # The logo is the file backend/brand/logo.png (+ brand/favicon.png for the browser-tab icon).
-    APP_NAME: str = "Taka Pay"
+    APP_NAME: str = "Iringa TP"
     SHOW_NAME_BESIDE_LOGO: bool = True  # set false when the logo image already contains the name
 
     # ---- customer support ("Huduma kwa Wateja") ----

@@ -1,8 +1,8 @@
 // Writes public/manifest.webmanifest before every `npm run dev` / `npm run build` (see package.json).
 // The app's name on the phone's home screen comes from VITE_APP_NAME - set it in the frontend's environment
-// (Render: the static site's Environment; locally: frontend/.env). Default: "Smart Taka".
-//   VITE_APP_NAME=Taka Pay
-//   VITE_APP_SHORT_NAME=Taka Pay      (optional: the label under the icon; defaults to the name, max 12 letters)
+// (Render: the static site's Environment; locally: frontend/.env). Default: "Iringa TP".
+//   VITE_APP_NAME=Iringa TP
+//   VITE_APP_SHORT_NAME=Iringa TP     (optional: the label under the icon; defaults to the name, max 12 letters)
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -23,7 +23,7 @@ function readEnvFile(name) {
 const fileEnv = { ...readEnvFile(".env"), ...readEnvFile(".env.production") };
 const get = (k) => (process.env[k] ?? fileEnv[k] ?? "").trim();
 
-const name = get("VITE_APP_NAME") || "Smart Taka";
+const name = get("VITE_APP_NAME") || "Iringa TP";
 const shortName = (get("VITE_APP_SHORT_NAME") || name).slice(0, 12);
 
 const manifest = {

@@ -3,7 +3,7 @@
 services:
   # ---- Backend (FastAPI) ----
   - type: web
-    name: takapay-api
+    name: iringatp-api
     runtime: python
     rootDir: backend
     plan: free
@@ -21,9 +21,9 @@ services:
       - key: SECRET_KEY
         generateValue: true
       - key: CORS_ORIGINS
-        value: '["https://takapay.onrender.com"]'
+        value: '["https://iringatp.onrender.com"]'
       - key: APP_URL
-        value: https://takapay.onrender.com
+        value: https://iringatp.onrender.com
       - key: PAYMENT_PROVIDER
         value: harakapay
       - key: HARAKAPAY_API_KEY
@@ -35,7 +35,7 @@ services:
       - key: MONTHLY_FEE_TZS
         value: "200"
       - key: APP_NAME
-        value: TakaPay
+        value: Iringa TP
       - key: BANK_ACCOUNT_NUMBER
         value: "31410034454"
       - key: BANK_NAME
@@ -59,11 +59,11 @@ services:
       - key: PUSH_ENABLED
         value: "false"
       - key: CRON_SECRET
-        value: Taka2026Siri9xKpLm4Qz
+        sync: false   # set a long random value in Render (never commit it)
 
   # ---- Frontend (React + Vite, static) ----
   - type: web
-    name: takapay
+    name: iringatp
     runtime: static
     rootDir: frontend
     buildCommand: npm install && npm run build
@@ -74,4 +74,8 @@ services:
         destination: /index.html
     envVars:
       - key: VITE_API_URL
-        value: https://takapay-api.onrender.com
+        value: https://iringatp-api.onrender.com
+      - key: VITE_APP_NAME
+        value: Iringa TP
+      - key: VITE_APP_SHORT_NAME
+        value: Iringa TP

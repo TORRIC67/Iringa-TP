@@ -21,7 +21,7 @@ export const setToken = (t) => (t ? localStorage.setItem("token", t) : localStor
 //   server error 5xx    -> ERR_500 / ERR_502 / ERR_503 / ERR_504 ... (the actual status)
 //   other/unknown       -> ERR_<status>
 function apiError(path, status, rawDetail) {
-  console.error(`[TakaPay] ${path} failed (${status || "network"}):`, rawDetail);
+  console.error(`[Iringa TP] ${path} failed (${status || "network"}):`, rawDetail);
   const code = status ? `ERR_${status}` : "ERR_CONN_01";
   const err = new Error(`${t("err_try_again")} (${code})`);
   err.status = status; // 409 = already paid, 403 = not allowed ...
@@ -38,7 +38,7 @@ function responseError(path, res, data) {
   else if (msg && typeof msg === "object") msg = JSON.stringify(msg);
   if (res.status === 401 && getToken()) window.dispatchEvent(new Event("auth-expired")); // token expired -> logout
   if (res.status >= 500 || !msg) return apiError(path, res.status, msg || data); // server fault / no readable detail -> mask
-  console.warn(`[TakaPay] ${path} (${res.status}):`, msg);
+  console.warn(`[Iringa TP] ${path} (${res.status}):`, msg);
   const err = new Error(msg);
   err.status = res.status;
   return err;
