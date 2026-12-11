@@ -58,9 +58,19 @@ class PaymentProvider(ABC):
     # set this to True and implement create_qr(). The QR option is only offered when it is True.
     supports_qr: bool = False
 
-    def create_qr(self, amount: int, description: str = "", webhook_url: Optional[str] = None) -> QrResult:
+    def create_qr(
+        self,
+        amount: int,
+        description: str = "",
+        webhook_url: Optional[str] = None,
+        phone: str = "",
+        customer_name: str = "",
+        customer_email: Optional[str] = None,
+        metadata: Optional[dict] = None,
+    ) -> QrResult:
         """Create a QR payment. Like collect(), it returns at once; the result arrives later via
-        webhook or get_status(). Not every provider has this."""
+        webhook or get_status(). Not every provider has this. Providers that don't need the
+        customer details simply ignore the extra arguments."""
         raise PaymentProviderError("This payment provider does not support QR payments")
 
     @abstractmethod

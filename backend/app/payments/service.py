@@ -192,7 +192,16 @@ def start_qr_payment(
         if fresh.status == PaymentStatus.PENDING.value and fresh.qr_data:
             return fresh
 
-    result = provider.create_qr(amount=amount, description=f"{settings.APP_NAME} {billing_period}", webhook_url=webhook_url)
+    customer = db.get(Customer, customer_id)
+    result = provider.create_qr(
+        amount=amount,
+        description=f"{settings.APP_NAME} {billing_period}",
+        webhook_url=webhook_url,
+        phone=phone,
+        customer_name=customer.full_name if customer else "",
+        customer_email=customer.user.email if customer and customer.user else None,
+        metadata={"customer_id": customer_id, "billing_period": billing_period, "purpose": "monthly_bill"},
+    )
     payment = Payment(
         customer_id=customer_id, provider=provider.name, method="qr", qr_data=result.qr_data,
         order_id=result.order_id, phone=phone, billing_period=billing_period,

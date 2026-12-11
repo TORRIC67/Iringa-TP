@@ -294,7 +294,9 @@ async def snippe_webhook(request: Request, db: Session = Depends(get_db)):
         payload = {}
 
     data = payload.get("data") or {}
-    reference = data.get("reference") or payload.get("reference")
+    # A session webhook carries both the underlying payment reference (pi_...) and the
+    # session reference (sess_...). QR payments are stored under the session reference.
+    reference = data.get("session_reference") or data.get("reference") or payload.get("reference")
     entry = WebhookLog(
         source="snippe",
         order_id=str(reference) if reference else None,

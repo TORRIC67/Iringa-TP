@@ -185,6 +185,9 @@ function QrPane({ customer, fee, onPaid }) {
             <div className="cx-qr-frame"><i className="corner c1" /><i className="corner c2" /><i className="corner c3" /><i className="corner c4" /><QRCodeSVG value={qr.qr_data} size={196} /></div>
             <div><h3>{t("cx_qr_scan_pay", { amount: money(qr.amount) })}</h3><p>{t("qr_scan_hint")}</p></div>
             <span className="cx-due"><I n="clock" size={15} />{t("qr_waiting")}</span>
+            {qr.qr_data?.startsWith("http") && (
+              <a className="cx-btn ghost sm" href={qr.qr_data} target="_blank" rel="noopener noreferrer">{t("qr_open_link")}</a>
+            )}
           </>
         ) : (
           <>

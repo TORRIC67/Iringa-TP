@@ -554,6 +554,7 @@ const dict = {
   qr_regenerate_btn: { sw: "Tengeneza QR upya", en: "Generate a new QR", fr: "Générer un nouveau QR" },
   qr_scan_hint: { sw: "changanua kwa simu au app ya benki", en: "scan with your phone or bank app", fr: "scannez avec votre téléphone ou application bancaire" },
   qr_waiting: { sw: "Tunasubiri malipo yako...", en: "Waiting for your payment...", fr: "En attente de votre paiement..." },
+  qr_open_link: { sw: "Fungua ukurasa wa malipo", en: "Open the payment page", fr: "Ouvrir la page de paiement" },
   bank_title: { sw: "Lipa kwa akaunti ya benki", en: "Pay into the bank account", fr: "Payer sur le compte bancaire" },
   bank_name_label: { sw: "Benki", en: "Bank", fr: "Banque" },
   bank_account_name_label: { sw: "Jina la akaunti", en: "Account name", fr: "Nom du compte" },

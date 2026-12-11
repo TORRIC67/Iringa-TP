@@ -32,7 +32,11 @@ def get_provider_by_name(name: str) -> PaymentProvider:
     if name == "snippe":
         if not settings.SNIPPE_API_KEY:
             raise PaymentProviderError("PAYMENT_PROVIDER=snippe needs SNIPPE_API_KEY in the environment")
-        return SnippeProvider(settings.SNIPPE_API_KEY, settings.SNIPPE_BASE_URL)
+        return SnippeProvider(
+            settings.SNIPPE_API_KEY,
+            settings.SNIPPE_BASE_URL,
+            session_token=settings.SNIPPE_SESSION_TOKEN,
+        )
     if name == "mock":
         return MockProvider()
     raise PaymentProviderError(f"Unknown payment provider: {name or '(empty)'}")

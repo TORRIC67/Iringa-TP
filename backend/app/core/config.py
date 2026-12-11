@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     HARAKAPAY_WEBHOOK_URL: str = ""
     SNIPPE_API_KEY: str = ""
     SNIPPE_BASE_URL: str = "https://api.snippe.sh"
+    # Optional: Payment Sessions (used for QR) are documented as JWT-authenticated. Set this
+    # only if Snippe gives you a separate token; otherwise the API key above is used.
+    SNIPPE_SESSION_TOKEN: str = ""
     SNIPPE_WEBHOOK_SECRET: str = ""  # Snippe dashboard -> Settings -> Webhook Secret
     SNIPPE_WEBHOOK_URL: str = ""     # e.g. https://iringatp-api.onrender.com/payments/webhooks/snippe
     MONTHLY_FEE_TZS: int = 500  # TZS 500 = Snippe minimum, so every monthly bill can use Snippe

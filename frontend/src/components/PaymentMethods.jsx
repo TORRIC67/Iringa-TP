@@ -85,6 +85,9 @@ function QrPanel({ customer, fee, onPaid }) {
         <>
           <div className="pay-qr-box"><QRCodeSVG value={qr.qr_data} size={200} /></div>
           <p className="pay-hint">TZS {Number(qr.amount).toLocaleString()} - {t("qr_scan_hint")}</p>
+          {qr.qr_data?.startsWith("http") && (
+            <a className="pay-btn" href={qr.qr_data} target="_blank" rel="noopener noreferrer">{t("qr_open_link")}</a>
+          )}
           <p className="pay-hint">{t("qr_waiting")}</p>
         </>
       )}

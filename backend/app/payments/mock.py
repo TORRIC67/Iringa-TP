@@ -22,7 +22,16 @@ class MockProvider(PaymentProvider):
     name = "mock"
     supports_qr = True  # lets you see and test the QR screen in development
 
-    def create_qr(self, amount: int, description: str = "", webhook_url: Optional[str] = None) -> QrResult:
+    def create_qr(
+        self,
+        amount: int,
+        description: str = "",
+        webhook_url: Optional[str] = None,
+        phone: str = "",
+        customer_name: str = "",
+        customer_email: Optional[str] = None,
+        metadata: Optional[dict] = None,
+    ) -> QrResult:
         fee = round(amount * FEE_RATE)
         order_id = f"MOCK-{int(time.time() * 1000)}-{amount}"
         return QrResult(order_id=order_id, qr_data=f"SMARTTAKA-MOCK-QR:{order_id}", amount=amount, fee=fee, net_amount=amount - fee)
