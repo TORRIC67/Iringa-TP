@@ -20,6 +20,7 @@ from app.models.customer import Customer
 from app.models.payment import Payment
 
 from .base import PaymentProvider, PaymentProviderError, PaymentStatus
+from .registry import get_provider_by_name
 
 log = logging.getLogger(__name__)
 
@@ -112,24 +113,28 @@ def start_payment(
         .order_by(Payment.created_at.desc())
     )
     if pending is not None:
-        fresh = sync_payment(db, provider, pending.order_id)  # re-checks with the provider, not our DB
+        fresh = sync_payment(db, pending.order_id)  # re-checks with the provider stored on the row
         if fresh.status == PaymentStatus.COMPLETED.value:
             raise AlreadyPaidError(f"Customer {customer_id} already paid for {billing_period}")
         if fresh.status == PaymentStatus.PENDING.value:
             return fresh  # still waiting on that same push - never start a second one
         # FAILED or NEEDS_REVIEW: that attempt is done, fall through and start a fresh one
 
-    # 3) Ask HarakaPay to push the USSD prompt to the customer's phone.
+    # 3) Ask the provider to push the USSD prompt to the customer's phone.
+    customer = db.get(Customer, customer_id)
     result = provider.collect(
         phone=phone,
         amount=amount,
         description=f"{settings.APP_NAME} {billing_period}",
         webhook_url=webhook_url,
+        customer_name=customer.full_name if customer else "",
+        customer_email=customer.user.email if customer and customer.user else None,
+        metadata={"customer_id": customer_id, "billing_period": billing_period, "purpose": "monthly_bill"},
     )
 
     payment = Payment(
         customer_id=customer_id,
-        provider="harakapay",
+        provider=provider.name,
         order_id=result.order_id,
         phone=phone,
         billing_period=billing_period,
@@ -181,7 +186,7 @@ def start_qr_payment(
         .order_by(Payment.created_at.desc())
     )
     if pending is not None:
-        fresh = sync_payment(db, provider, pending.order_id)
+        fresh = sync_payment(db, pending.order_id)
         if fresh.status == PaymentStatus.COMPLETED.value:
             raise AlreadyPaidError(f"Customer {customer_id} already paid for {billing_period}")
         if fresh.status == PaymentStatus.PENDING.value and fresh.qr_data:
@@ -189,7 +194,7 @@ def start_qr_payment(
 
     result = provider.create_qr(amount=amount, description=f"{settings.APP_NAME} {billing_period}", webhook_url=webhook_url)
     payment = Payment(
-        customer_id=customer_id, provider=settings.PAYMENT_PROVIDER, method="qr", qr_data=result.qr_data,
+        customer_id=customer_id, provider=provider.name, method="qr", qr_data=result.qr_data,
         order_id=result.order_id, phone=phone, billing_period=billing_period,
         amount=result.amount, fee=result.fee, net_amount=result.net_amount,
         status=PaymentStatus.PENDING.value, provider_id=provider_id,
@@ -200,12 +205,13 @@ def start_qr_payment(
     return payment
 
 
-def sync_payment(db: Session, provider: PaymentProvider, order_id: str) -> Payment:
-    """Bring one payment up to date with HarakaPay. Safe to call many times (idempotent):
-    webhook + polling + reconcile can all hit it and the customer is still only confirmed once.
+def sync_payment(db: Session, order_id: str, provider: Optional[PaymentProvider] = None) -> Payment:
+    """Bring one payment up to date with the provider that started it. Safe to call many
+    times (idempotent): webhook + polling + reconcile can all hit it and the customer is
+    still only confirmed once.
 
     IMPORTANT: we never trust the webhook body. The webhook only tells us *which* order to
-    check; the real status always comes from HarakaPay's status endpoint.
+    check; the real status always comes from the provider's status endpoint.
     """
     try:
         # FOR UPDATE = lock the row so two simultaneous calls can't both confirm it.
@@ -217,6 +223,10 @@ def sync_payment(db: Session, provider: PaymentProvider, order_id: str) -> Payme
             db.commit()  # nothing to do - just release the lock
             return payment
 
+        # Use the provider stored on the payment, not the currently selected one. This keeps
+        # old pending payments working after PAYMENT_PROVIDER is switched.
+        if provider is None:
+            provider = get_provider_by_name(payment.provider)
         result = provider.get_status(order_id)
 
         if result.status == PaymentStatus.COMPLETED:
@@ -242,9 +252,10 @@ def sync_payment(db: Session, provider: PaymentProvider, order_id: str) -> Payme
         raise
 
 
-def reconcile_pending(db: Session, provider: PaymentProvider, min_age_seconds: int = 60) -> int:
+def reconcile_pending(db: Session, min_age_seconds: int = 60) -> int:
     """Safety net: check every payment still 'pending'. Run this every minute or two
     (cron / APScheduler / Celery beat). It covers a lost webhook or a server that was down.
+    Each payment is checked with the provider that started it.
     Returns how many payments changed state."""
     cutoff = datetime.now(timezone.utc) - timedelta(seconds=min_age_seconds)
     order_ids = db.scalars(
@@ -257,7 +268,7 @@ def reconcile_pending(db: Session, provider: PaymentProvider, min_age_seconds: i
     changed = 0
     for oid in order_ids:
         try:
-            if sync_payment(db, provider, oid).status != PaymentStatus.PENDING.value:
+            if sync_payment(db, oid).status != PaymentStatus.PENDING.value:
                 changed += 1
         except Exception:  # one bad payment must not stop the rest
             log.exception("Reconcile failed for %s", oid)
@@ -284,13 +295,22 @@ def start_wallet_topup(
         .order_by(Payment.created_at.desc())
     )
     if pending is not None:
-        fresh = sync_payment(db, provider, pending.order_id)
+        fresh = sync_payment(db, pending.order_id)
         if fresh.status == PaymentStatus.PENDING.value:
             return fresh
 
-    result = provider.collect(phone=phone, amount=amount, description=f"{settings.APP_NAME} - wallet top-up", webhook_url=webhook_url)
+    customer = db.get(Customer, customer_id)
+    result = provider.collect(
+        phone=phone,
+        amount=amount,
+        description=f"{settings.APP_NAME} - wallet top-up",
+        webhook_url=webhook_url,
+        customer_name=customer.full_name if customer else "",
+        customer_email=customer.user.email if customer and customer.user else None,
+        metadata={"customer_id": customer_id, "purpose": "wallet_topup"},
+    )
     payment = Payment(
-        customer_id=customer_id, provider="harakapay", order_id=result.order_id, phone=phone,
+        customer_id=customer_id, provider=provider.name, order_id=result.order_id, phone=phone,
         billing_period="WALLET", amount=result.amount, fee=result.fee, net_amount=result.net_amount,
         status=PaymentStatus.PENDING.value, provider_id=provider_id, purpose="wallet_topup",
     )

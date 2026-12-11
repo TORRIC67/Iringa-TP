@@ -24,7 +24,7 @@ log = logging.getLogger("smarttaka")
 
 def _reconcile_once() -> None:
     with SessionLocal() as db:
-        reconcile_pending(db, payments.get_provider())
+        reconcile_pending(db)
 
 
 async def _reconcile_loop() -> None:
@@ -50,7 +50,7 @@ async def lifespan(_: FastAPI):
         log.exception("Startup migration failed")
     if settings.PAYMENT_PROVIDER == "mock":
         log.warning("PAYMENT_PROVIDER=mock: payments are FAKE. Development only, never in production.")
-    use_reconcile = settings.PAYMENT_PROVIDER == "mock" or settings.HARAKAPAY_API_KEY
+    use_reconcile = settings.PAYMENT_PROVIDER == "mock" or bool(settings.HARAKAPAY_API_KEY or settings.SNIPPE_API_KEY)
     task = asyncio.create_task(_reconcile_loop()) if use_reconcile else None
     yield
     if task:

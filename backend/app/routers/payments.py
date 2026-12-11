@@ -10,18 +10,20 @@
   POST /payments/cash-claim              resident (self) -> say I paid cash to a field agent
   GET  /payments/cash-claim/mine         resident -> my claim still waiting for an agent
   POST /payments/webhooks/harakapay      called by HarakaPay only (secret token in URL)
-  GET  /payments/balance                 admin only -> HarakaPay wallet/float
+  POST /payments/webhooks/snippe         called by Snippe only (HMAC-SHA256 signature)
+  GET  /payments/balance                 admin only -> wallet/float (active or ?provider=)
   POST /payments/reconcile               admin only -> re-check all pending payments
   GET  /payments/{order_id}              resident (own) or admin -> current status
 """
+import hashlib
 import hmac
 import json
 import logging
+import time
 from datetime import datetime, timezone
-from functools import lru_cache
 from typing import Optional
 
-from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Query, Response, UploadFile
+from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -37,8 +39,7 @@ from app.models.provider import ServiceProvider
 from app.models.user import Role
 from app.models.webhook_log import WebhookLog
 from app.payments.base import PaymentProvider, PaymentProviderError
-from app.payments.harakapay import HarakaPayProvider
-from app.payments.mock import MockProvider
+from app.payments.registry import get_provider_by_name, provider_for_amount
 from app.payments.service import (
     AlreadyPaidError,
     InsufficientWalletError,
@@ -60,12 +61,11 @@ log = logging.getLogger(__name__)
 router = APIRouter(prefix="/payments", tags=["payments"])
 
 
-@lru_cache
-def get_provider() -> PaymentProvider:
-    # Cached so we reuse one HTTP client. PAYMENT_PROVIDER=mock swaps in the fake provider (dev only).
-    if settings.PAYMENT_PROVIDER == "mock":
-        return MockProvider()
-    return HarakaPayProvider(settings.HARAKAPAY_API_KEY, settings.HARAKAPAY_BASE_URL)
+def _webhook_url(provider: PaymentProvider) -> Optional[str]:
+    """Every provider has its own public webhook endpoint, so send the matching URL."""
+    if provider.name == "snippe":
+        return settings.SNIPPE_WEBHOOK_URL or None
+    return settings.HARAKAPAY_WEBHOOK_URL or None
 
 
 class CollectRequest(BaseModel):
@@ -152,7 +152,6 @@ def collect(
     body: CollectRequest,
     db: Session = Depends(get_db),
     user=Depends(get_current_user),
-    provider: PaymentProvider = Depends(get_provider),
 ):
     _ensure_push_enabled()
     customer = db.get(Customer, body.customer_id)
@@ -171,6 +170,9 @@ def collect(
         except ValueError as exc:
             raise HTTPException(400, str(exc))
     try:
+        # The amount is fixed server-side, so the provider is chosen here, not by the client.
+        # Snippe cannot collect below TZS 500; provider_for_amount() falls back to HarakaPay.
+        provider = provider_for_amount(customer.effective_fee_tzs)
         return start_payment(
             db,
             provider,
@@ -178,13 +180,13 @@ def collect(
             phone=pay_phone,
             amount=customer.effective_fee_tzs,  # fixed server-side so nobody can pay less (their own custom fee if they have one)
             billing_period=period,
-            webhook_url=settings.HARAKAPAY_WEBHOOK_URL,
+            webhook_url=_webhook_url(provider),
             provider_id=customer.provider_id,
         )
     except AlreadyPaidError:
         raise HTTPException(409, "Already paid for this period")
     except PaymentProviderError as exc:
-        log.warning("HarakaPay collect failed: %s", exc)
+        log.warning("Pay collect failed: %s", exc)
         raise HTTPException(502, f"Payment provider error: {exc}")
 
 
@@ -193,7 +195,6 @@ def wallet_topup(
     body: WalletTopupRequest,
     db: Session = Depends(get_db),
     user=Depends(get_current_user),
-    provider: PaymentProvider = Depends(get_provider),
 ):
     """Sends a USSD push for the customer to add money to their Iringa TP wallet."""
     _ensure_push_enabled()
@@ -204,9 +205,10 @@ def wallet_topup(
         raise HTTPException(403, "Not allowed")
     _ensure_verified(customer)
     try:
+        provider = provider_for_amount(body.amount)
         return start_wallet_topup(
             db, provider, customer_id=customer.id, phone=customer.phone, amount=body.amount,
-            webhook_url=settings.HARAKAPAY_WEBHOOK_URL, provider_id=customer.provider_id,
+            webhook_url=_webhook_url(provider), provider_id=customer.provider_id,
         )
     except PaymentProviderError as exc:
         raise HTTPException(502, f"Payment provider error: {exc}")
@@ -246,7 +248,6 @@ def harakapay_webhook(
     payload: dict = Body(...),
     token: str = Query(default=""),
     db: Session = Depends(get_db),
-    provider: PaymentProvider = Depends(get_provider),
 ):
     # Save exactly what arrived BEFORE doing anything else with it - if processing fails
     # below (or the token check fails), this row still shows what HarakaPay actually sent.
@@ -264,7 +265,7 @@ def harakapay_webhook(
     if order_id:
         try:
             # The body is only a hint. sync_payment re-checks the real status with HarakaPay.
-            sync_payment(db, provider, str(order_id))
+            sync_payment(db, str(order_id))
             entry.processed = True
         except PaymentNotFoundError:
             entry.error = f"unknown order_id {order_id}"
@@ -279,25 +280,102 @@ def harakapay_webhook(
     return {"ok": True}
 
 
+@router.post("/webhooks/snippe")
+async def snippe_webhook(request: Request, db: Session = Depends(get_db)):
+    """Snippe signs every webhook with HMAC-SHA256 over "{timestamp}.{raw body}".
+    The body is only a hint: sync_payment() always re-checks the real status with Snippe."""
+    raw = await request.body()
+    timestamp = request.headers.get("X-Webhook-Timestamp", "")
+    signature = request.headers.get("X-Webhook-Signature", "")
+
+    try:
+        payload = json.loads(raw.decode("utf-8") or "{}")
+    except (ValueError, UnicodeDecodeError):
+        payload = {}
+
+    data = payload.get("data") or {}
+    reference = data.get("reference") or payload.get("reference")
+    entry = WebhookLog(
+        source="snippe",
+        order_id=str(reference) if reference else None,
+        raw_payload=raw.decode("utf-8", "replace")[:8000],
+    )
+    db.add(entry)
+    db.commit()
+
+    if not settings.SNIPPE_WEBHOOK_SECRET:
+        entry.error = "SNIPPE_WEBHOOK_SECRET is not configured"
+        db.commit()
+        raise HTTPException(403, "Snippe webhook secret is not configured")
+    if not timestamp or not signature:
+        entry.error = "missing signature headers"
+        db.commit()
+        raise HTTPException(403, "Missing signature")
+
+    try:
+        event_time = int(timestamp)
+    except ValueError:
+        entry.error = "invalid timestamp"
+        db.commit()
+        raise HTTPException(403, "Invalid timestamp")
+    if abs(time.time() - event_time) > 300:
+        entry.error = "stale timestamp"
+        db.commit()
+        raise HTTPException(403, "Stale webhook")
+
+    expected = hmac.new(
+        settings.SNIPPE_WEBHOOK_SECRET.encode(),
+        f"{timestamp}.".encode() + raw,
+        hashlib.sha256,
+    ).hexdigest()
+    if not hmac.compare_digest(signature, expected):
+        entry.error = "invalid signature"
+        db.commit()
+        raise HTTPException(403, "Invalid signature")
+
+    event_type = payload.get("type") or payload.get("event")
+    if not reference:
+        entry.error = "no reference in payload"
+        db.commit()
+        return {"ok": True}
+
+    if event_type in {"payment.completed", "payment.failed", "payment.voided", "payment.expired"}:
+        try:
+            sync_payment(db, str(reference))
+            entry.processed = True
+        except PaymentNotFoundError:
+            entry.error = f"unknown reference {reference}"
+            log.warning("Snippe webhook for unknown reference %s", reference)
+        except Exception as exc:
+            # Answer 200 anyway; reconcile_pending will retry it.
+            entry.error = str(exc)[:2000]
+            log.exception("Snippe webhook processing failed for %s", reference)
+    else:
+        entry.error = f"ignored event type {event_type}"
+    db.commit()
+    return {"ok": True}
+
+
 @router.get("/balance")
-def balance(user=Depends(get_current_user), provider: HarakaPayProvider = Depends(get_provider)):
+def balance(
+    provider_name: Optional[str] = Query(default=None, alias="provider"),
+    user=Depends(get_current_user),
+):
+    """Balance of the active provider; use ?provider=harakapay|snippe to check the other one."""
     if user.role not in Role.ADMINS:
         raise HTTPException(403, "Admin only")
+    name = (provider_name or settings.PAYMENT_PROVIDER or "").strip().lower()
     try:
-        return provider.get_balance()
+        return get_provider_by_name(name).get_balance()
     except PaymentProviderError as exc:
         raise HTTPException(502, str(exc))
 
 
 @router.post("/reconcile")
-def reconcile(
-    db: Session = Depends(get_db),
-    user=Depends(get_current_user),
-    provider: PaymentProvider = Depends(get_provider),
-):
+def reconcile(db: Session = Depends(get_db), user=Depends(get_current_user)):
     if user.role not in Role.ADMINS:
         raise HTTPException(403, "Admin only")
-    return {"updated": reconcile_pending(db, provider)}
+    return {"updated": reconcile_pending(db)}
 
 
 class QrRequest(BaseModel):
@@ -310,7 +388,7 @@ class QrPaymentOut(PaymentOut):
 
 
 @router.get("/methods")
-def payment_methods(user=Depends(get_current_user), provider: PaymentProvider = Depends(get_provider)):
+def payment_methods(user=Depends(get_current_user)):
     """Which ways of paying the screen should offer. Mobile-money push (and wallet top-up) is there only while PUSH_ENABLED is true. The QR
     option appears only when the active payment provider can really issue QR codes. The bank
     option appears only when a company account number is configured (BANK_ACCOUNT_NUMBER)."""
@@ -323,7 +401,11 @@ def payment_methods(user=Depends(get_current_user), provider: PaymentProvider = 
             "account_name": settings.BANK_ACCOUNT_NAME.strip() or None,
         }
     push = bool(settings.PUSH_ENABLED)
-    return {"push": push, "qr": push and bool(provider.supports_qr), "bank": bank, "cash": True}
+    try:
+        supports_qr = get_provider_by_name(settings.PAYMENT_PROVIDER).supports_qr
+    except PaymentProviderError:
+        supports_qr = False
+    return {"push": push, "qr": push and bool(supports_qr), "bank": bank, "cash": True}
 
 
 @router.post("/qr", response_model=QrPaymentOut)
@@ -331,7 +413,6 @@ def qr_payment(
     body: QrRequest,
     db: Session = Depends(get_db),
     user=Depends(get_current_user),
-    provider: PaymentProvider = Depends(get_provider),
 ):
     """Creates (or re-shows) a QR code for this month's bill. The amount is fixed server-side."""
     _ensure_push_enabled()
@@ -341,15 +422,16 @@ def qr_payment(
     if not _can_access(user, customer):
         raise HTTPException(403, "Not allowed")
     _ensure_verified(customer)
-    if not provider.supports_qr:
-        raise HTTPException(501, "Malipo ya QR bado hayajawashwa. / QR payments are not enabled yet.")
 
     period = body.billing_period or datetime.now().strftime("%Y-%m")
     _ensure_no_pending_receipt(db, customer.id, period)
     try:
+        provider = provider_for_amount(customer.effective_fee_tzs)
+        if not provider.supports_qr:
+            raise HTTPException(501, "Malipo ya QR bado hayajawashwa. / QR payments are not enabled yet.")
         return start_qr_payment(
             db, provider, customer_id=customer.id, phone=customer.phone, amount=customer.effective_fee_tzs,
-            billing_period=period, webhook_url=settings.HARAKAPAY_WEBHOOK_URL, provider_id=customer.provider_id,
+            billing_period=period, webhook_url=_webhook_url(provider), provider_id=customer.provider_id,
         )
     except AlreadyPaidError:
         raise HTTPException(409, "Already paid for this period")
@@ -489,7 +571,6 @@ def payment_status(
     order_id: str,
     db: Session = Depends(get_db),
     user=Depends(get_current_user),
-    provider: PaymentProvider = Depends(get_provider),
 ):
     """Frontend polls this every few seconds while the customer approves on their phone."""
     payment = db.query(Payment).filter(Payment.order_id == order_id).first()
@@ -500,6 +581,6 @@ def payment_status(
         raise HTTPException(403, "Not allowed")
 
     try:
-        return sync_payment(db, provider, order_id)  # no-op if already final
+        return sync_payment(db, order_id)  # no-op if already final
     except PaymentProviderError:
         return payment  # provider hiccup: just show what we have

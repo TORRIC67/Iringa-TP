@@ -19,6 +19,7 @@ FEE_RATE = 0.06            # pretend fee, similar to the HarakaPay example
 
 
 class MockProvider(PaymentProvider):
+    name = "mock"
     supports_qr = True  # lets you see and test the QR screen in development
 
     def create_qr(self, amount: int, description: str = "", webhook_url: Optional[str] = None) -> QrResult:
@@ -32,6 +33,9 @@ class MockProvider(PaymentProvider):
         amount: int,
         description: str = "",
         webhook_url: Optional[str] = None,
+        customer_name: str = "",
+        customer_email: Optional[str] = None,
+        metadata: Optional[dict] = None,
     ) -> CollectResult:
         fee = round(amount * FEE_RATE)
         order_id = f"MOCK-{int(time.time() * 1000)}-{amount}"

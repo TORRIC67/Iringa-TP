@@ -41,6 +41,8 @@ def normalize_phone(raw: str) -> str:
 
 
 class HarakaPayProvider(PaymentProvider):
+    name = "harakapay"
+
     def __init__(self, api_key: str, base_url: str = "https://harakapay.net", timeout: float = 20.0):
         # One shared client = connection reuse. The API key never leaves the backend.
         self._client = httpx.Client(
@@ -73,6 +75,9 @@ class HarakaPayProvider(PaymentProvider):
         amount: int,
         description: str = "",
         webhook_url: Optional[str] = None,
+        customer_name: str = "",
+        customer_email: Optional[str] = None,
+        metadata: Optional[dict] = None,
     ) -> CollectResult:
         if amount < MIN_AMOUNT_TZS:
             raise PaymentProviderError(f"Amount is below the HarakaPay minimum (TZS {MIN_AMOUNT_TZS})")

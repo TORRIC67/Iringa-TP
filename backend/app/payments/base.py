@@ -50,6 +50,10 @@ class QrResult:
 
 
 class PaymentProvider(ABC):
+    # Stored on every payment row so status checks and webhooks always use the provider that
+    # started that payment, even after PAYMENT_PROVIDER is switched to another one.
+    name: str = ""
+
     # Providers that can issue a QR code the customer pays by scanning (phone wallet or bank app)
     # set this to True and implement create_qr(). The QR option is only offered when it is True.
     supports_qr: bool = False
@@ -66,10 +70,19 @@ class PaymentProvider(ABC):
         amount: int,
         description: str = "",
         webhook_url: Optional[str] = None,
+        customer_name: str = "",
+        customer_email: Optional[str] = None,
+        metadata: Optional[dict] = None,
     ) -> CollectResult:
         """Ask the customer to pay (USSD push). Returns immediately;
-        the final result arrives later via webhook or via get_status()."""
+        the final result arrives later via webhook or via get_status().
+        customer_name/customer_email/metadata are used by providers that need them
+        (Snippe); providers that don't need them simply ignore the extra arguments."""
 
     @abstractmethod
     def get_status(self, order_id: str) -> StatusResult:
         """Ask the provider for the current state of one payment."""
+
+    def get_balance(self) -> dict:
+        """Account wallet/float balance for the admin screen. Not every provider has one."""
+        raise PaymentProviderError("This payment provider does not expose a balance")

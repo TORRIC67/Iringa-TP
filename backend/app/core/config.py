@@ -25,12 +25,18 @@ class Settings(BaseSettings):
     APP_URL: str = "http://localhost:5173"  # link customers get in the billing SMS
 
     # ---- payments ----
-    PAYMENT_PROVIDER: str = "harakapay"  # "harakapay" (real) or "mock" (fake, development only)
+    # "harakapay", "snippe", or "mock" (fake, development only).
+    # With "snippe", amounts below the Snippe minimum (TZS 500) automatically use HarakaPay.
+    PAYMENT_PROVIDER: str = "harakapay"
     HARAKAPAY_API_KEY: str = ""
     HARAKAPAY_BASE_URL: str = "https://harakapay.net"
     HARAKAPAY_WEBHOOK_TOKEN: str = ""
     HARAKAPAY_WEBHOOK_URL: str = ""
-    MONTHLY_FEE_TZS: int = 200  # testing value - set the real fee in .env
+    SNIPPE_API_KEY: str = ""
+    SNIPPE_BASE_URL: str = "https://api.snippe.sh"
+    SNIPPE_WEBHOOK_SECRET: str = ""  # Snippe dashboard -> Settings -> Webhook Secret
+    SNIPPE_WEBHOOK_URL: str = ""     # e.g. https://iringatp-api.onrender.com/payments/webhooks/snippe
+    MONTHLY_FEE_TZS: int = 500  # TZS 500 = Snippe minimum, so every monthly bill can use Snippe
     # Master switch for the PHONE payments (Mobile Money push, QR, wallet top-up). false = the customer can
     # only pay into the bank account and upload the receipt. Nothing is deleted: set PUSH_ENABLED=true
     # (Render dashboard -> Environment) to bring them back, no code change needed.
