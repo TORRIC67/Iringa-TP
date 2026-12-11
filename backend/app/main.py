@@ -83,6 +83,11 @@ app.include_router(routes.admin_router)
 app.include_router(routes.driver_router)
 
 
+@app.get("/")
+def root():
+    return {"app": settings.APP_NAME, "status": "ok", "health": "/health", "docs": "/docs"}
+
+
 @app.get("/health")
 def health():
     return {"status": "ok"}

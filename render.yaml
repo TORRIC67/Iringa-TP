@@ -21,9 +21,9 @@ services:
       - key: SECRET_KEY
         generateValue: true
       - key: CORS_ORIGINS
-        value: '["https://iringatp.onrender.com"]'
+        value: '["https://iringa-tp.onrender.com"]'
       - key: APP_URL
-        value: https://iringatp.onrender.com
+        value: https://iringa-tp.onrender.com
       - key: PAYMENT_PROVIDER
         value: harakapay
       - key: HARAKAPAY_API_KEY
@@ -63,7 +63,7 @@ services:
 
   # ---- Frontend (React + Vite, static) ----
   - type: web
-    name: iringatp
+    name: iringa-tp
     runtime: static
     rootDir: frontend
     buildCommand: npm install && npm run build
